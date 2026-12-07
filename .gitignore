@@ -1,0 +1,27 @@
+# GHDL compilation files
+work-obj*.cf
+*.o
+
+# Simulation waveforms
+*.ghw
+*.vcd
+*.fst
+
+# Simulation directory
+exp/sim/*
+!exp/sim/.gitkeep
+
+# Build directories
+build/
+
+# Temporary files
+*.bak
+*.tmp
+*.log
+
+# Python cache
+__pycache__/
+
+# Operating system files
+.DS_Store
+Thumbs.db
