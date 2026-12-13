@@ -1,0 +1,42 @@
+name: FP16 exp8 GHDL verification
+
+on:
+  push:
+    branches:
+      - feat/fp16-exp8-testbench
+  workflow_dispatch:
+
+jobs:
+  ghdl:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Install GHDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ghdl
+          ghdl --version
+      - name: Analyze and elaborate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p exp/sim
+          cd exp/sim
+          ghdl -a --std=08 -fsynopsys -fexplicit ../rtl/exp_fp16.vhdl
+          ghdl -a --std=08 -fsynopsys -fexplicit ../rtl/exp8.vhdl
+          ghdl -a --std=08 -fsynopsys -fexplicit ../tb/tb_exp8.vhdl
+          ghdl -e --std=08 -fsynopsys -fexplicit tb_exp8
+      - name: Run self-checking testbench
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd exp/sim
+          ghdl -r --std=08 -fsynopsys -fexplicit tb_exp8 --assert-level=error --wave=exp8.ghw
+      - name: Upload waveform
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: exp8-waveform
+          path: exp/sim/exp8.ghw
+          if-no-files-found: ignore
