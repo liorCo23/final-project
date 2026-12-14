@@ -497,11 +497,14 @@ organized separately from technical development documentation.
 
 See the [Academic Reports](reports/) directory.
 
-| Deliverable | Version | Submission Date | Status |
-|---|---|---|---|
-| Research Proposal | V1.0 | 2026-12-14 | Submitted |
-| Interim Report | TBD | TBD | Planned |
-| Final Project Report | TBD | TBD | Planned |
+| Deliverable | Version | Submission Date | Due Date | Status |
+|---|---|---|---|---|
+| Research Proposal | V1.0 | 14-12-2026 | 15-12-2026 | Submitted |
+| Interim Report | TBD | TBD | 11-03-2027 | Planned |
+| Short Summary Report (Abstract) | TBD | TBD | 25-05-2027 | Planned |
+| Presentation Slides for the Oral Exam | TBD | TBD | 17-06-2027 | Planned |
+| Research Poster | TBD | TBD | 17-06-2027 | Planned |
+| Final Project Report (Research Book) | TBD | TBD | 31-07-2027 | Planned |
 
 The research proposal was reviewed by the project supervisor,
 revised according to his feedback and submitted through Lamda
