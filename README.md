@@ -1,119 +1,166 @@
-# Mixed-Precision Transformer Hardware Accelerator
+# Precision–Efficiency Trade-offs in Hardware Nonlinear Operators for Quantized AI Accelerators
 
 ## Project Overview
 
-B.Sc. Electrical Engineering Final Project | 2026–2027  
-Bar-Ilan University | EnICS Laboratory
+**B.Sc. Electrical Engineering Final Project | 2026–2027**  
+Bar-Ilan University | Faculty of Engineering | EnICS Laboratory
 
-This project investigates the integration of FP16 nonlinear computational
-units into an existing INT8-based Transformer hardware accelerator.
+This project investigates precision–efficiency trade-offs in hardware
+nonlinear operators for quantized AI accelerators.
 
-The primary research focuses on replacing the existing quantized Softmax
-implementation with an FP16-based alternative and evaluating its numerical
-accuracy, power, performance and area (PPA).
+The research focuses on the relationship between numerical precision,
+arithmetic architecture, numerical accuracy, and power, performance
+and area (PPA).
 
-The project covers hardware architecture analysis, computer arithmetic,
-RTL design, functional verification, hardware integration, synthesis,
-FPGA implementation and comparative benchmarking.
+Softmax serves as the primary case study, through the development,
+verification and integration of an FP16-based implementation into
+an existing INT8-based Transformer hardware accelerator.
+
+The project encompasses computer architecture, computer arithmetic,
+RTL design, functional verification, hardware integration, logic
+synthesis, FPGA implementation and comparative benchmarking.
+
+---
+
+## Research Question
+
+**How do numerical precision and arithmetic architecture affect the
+accuracy, power, performance and area (PPA) of hardware nonlinear
+operators in quantized AI accelerators?**
+
+The investigation will focus on Softmax as the primary case study,
+comparing an FP16-based implementation against the existing quantized
+implementation within TR-PTQ and examining opportunities for improving
+hardware efficiency through circuit sharing.
+
+---
 
 ## Reference Architecture
 
-The existing EnICS TR-PTQ accelerator serves as the reference architecture
-and comparison baseline.
+The existing EnICS TR-PTQ quantized Transformer accelerator serves
+as the reference architecture and comparison baseline.
 
-Repository: https://github.com/enics-labs/TR-PTQ
+**Reference repository:**  
+https://github.com/enics-labs/TR-PTQ
 
-The proposed architecture aims to preserve the existing:
+The proposed architecture aims to preserve the following components
+wherever possible:
 
 - INT8-based linear computational architecture.
 - Matrix multiplication and accumulation units.
 - Memory organization.
-- Computational dataflow and control architecture, wherever possible.
+- Computational dataflow.
+- Existing control architecture.
 
 The primary architectural modifications include:
 
 - FP16-based Softmax computation.
-- FP16 arithmetic computational units.
+- Reusable FP16 arithmetic units.
 - Bidirectional numerical conversion units.
 - Required interface and control logic.
 - Investigation of circuit-sharing opportunities within Softmax.
 
-## Research Question
+Minimizing unrelated architectural modifications enables a controlled
+comparison between the existing and proposed implementations.
 
-How does replacing the existing quantized Softmax implementation with an
-FP16-based alternative affect numerical accuracy, power, performance and
-area within an INT8-based Transformer accelerator, and what opportunities
-exist for improving hardware efficiency through circuit sharing?
+The exact numerical formats, intermediate signal widths, quantization
+parameters and integration interfaces will be determined through
+analysis of the existing TR-PTQ RTL.
+
+---
 
 ## Primary Project Objectives
 
-- Analyze the existing TR-PTQ architecture.
-- Develop a reusable FP16 arithmetic library.
-- Develop and verify bidirectional numerical conversion units.
+- Analyze the existing TR-PTQ accelerator architecture.
+- Develop a reusable library of verified FP16 arithmetic units.
+- Implement and verify bidirectional INT8 and FP16 conversion units.
 - Develop independent software reference models.
 - Implement automated self-checking RTL testbenches.
-- Investigate alternative Softmax mathematical formulations.
-- Investigate dedicated, parallel and circuit-sharing architectures.
+- Investigate numerically stabilized Softmax formulations.
+- Investigate parallel, dedicated and circuit-sharing architectures.
 - Implement and integrate an FP16 Softmax architecture into TR-PTQ.
 - Perform functional verification using GHDL and Cadence Xcelium.
-- Perform FPGA synthesis, implementation and benchmarking.
-- Compare the proposed architecture against the existing quantized baseline.
+- Perform synthesis, FPGA implementation and benchmarking.
+- Characterize precision–efficiency trade-offs through comparative
+  numerical accuracy and PPA evaluation.
+- Document the developed architectures, verification methodology
+  and experimental results.
+
+---
 
 ## FP16 Arithmetic Library
 
-The project will develop a library of reusable and independently verified
-FP16 arithmetic units.
+A reusable library of independently verified FP16 arithmetic units
+will be developed to support nonlinear computational architectures.
 
-| Unit | Mathematical Operation | Status |
-|---|---|---|
-| EXP | e^x | Core generated |
-| LN | ln(x) | Planned |
-| ADD | a + b | Planned |
-| SUB | a - b | Planned |
-| DIV | a / b | Planned |
+### Planned Arithmetic Units
 
-Additional arithmetic units may be introduced according to the selected
-computational architecture.
+| Unit | Mathematical Operation |
+|---|---|
+| EXP | Exponential — e^x |
+| LN | Natural logarithm — ln(x) |
+| ADD | Addition — a + b |
+| SUB | Subtraction — a - b |
+| DIV | Division — a / b |
+
+Additional arithmetic units may be introduced according to the
+requirements of the selected computational architecture.
+
+The arithmetic cores will target the IEEE 754 binary16 numerical
+representation, with numerical-format adaptation where required.
 
 ### Arithmetic Development Methodology
 
 Each arithmetic unit will follow a consistent development process:
 
 1. Mathematical and numerical specification.
-2. Arithmetic core generation using FloPoCo, where supported.
-3. RTL wrapper implementation.
-4. Independent software reference model development.
-5. Test vector generation.
-6. Self-checking testbench implementation.
-7. Functional verification.
-8. Numerical accuracy characterization.
-9. HDL integration or translation, where required.
-10. Synthesis and hardware performance evaluation.
+2. Investigation of available FloPoCo operators.
+3. Arithmetic core generation.
+4. RTL wrapper implementation.
+5. Independent software reference model development.
+6. Test vector generation.
+7. Self-checking testbench implementation.
+8. Functional verification.
+9. Numerical accuracy characterization.
+10. Mixed-language HDL integration.
+11. Synthesis and hardware performance evaluation.
+
+The development methodology established for the FP16 exponential
+unit will subsequently be applied to the remaining arithmetic units.
+
+---
 
 ## Numerical Conversion Units
 
-Dedicated numerical conversion units will enable communication between
-the existing quantized datapath and the FP16 computational subsystem.
+Dedicated numerical conversion units will enable communication
+between the existing quantized computational datapath and the FP16
+nonlinear computational subsystem.
 
-| Conversion | Status |
+| Conversion | Purpose |
 |---|---|
-| INT8 to FP16 | Planned |
-| FP16 to INT8 | Planned |
+| INT8 to FP16 | Convert quantized numerical representations to FP16 |
+| FP16 to INT8 | Convert FP16 results back to quantized representations |
 
-The conversion architectures will account for the actual numerical
-representations and quantization parameters employed by TR-PTQ, including:
+The conversion units will account for the actual numerical formats
+and quantization scheme employed by TR-PTQ, including:
 
-- Scaling.
-- Rounding.
+- Scaling factors.
+- Rounding behavior.
 - Saturation.
 - Zero-point correction, where applicable.
 - Intermediate signal widths.
 - Overflow and underflow behavior.
 
-Each conversion unit will be independently verified.
+Numerical format conversion and quantization/dequantization will be
+treated as distinct concepts where appropriate.
 
-The hardware and numerical overhead introduced by these conversions
-will be included in the comparative evaluation.
+Each conversion unit will be independently verified using software
+reference models and self-checking testbenches.
+
+The numerical effects and hardware overhead introduced by these
+conversions will be included in the comparative evaluation.
+
+---
 
 ## Proposed Softmax Architecture
 
@@ -126,7 +173,8 @@ Existing quantized datapath
 Integer-to-FP16 conversion
              |
              v
-       FP16 Softmax
+Numerically stabilized
+      FP16 Softmax
              |
              v
 FP16-to-integer conversion
@@ -135,54 +183,115 @@ FP16-to-integer conversion
 Existing quantized datapath
 ```
 
-The exact interfaces, intermediate widths and quantization parameters
-will be determined through analysis of the existing TR-PTQ RTL.
+The exact computational interfaces and intermediate numerical
+representations will be determined through TR-PTQ architectural analysis.
 
-### Mathematical Alternatives
+### Numerical Stabilization
 
-The following Softmax formulations will be investigated:
+Following supervisor guidance, the project will exclusively investigate
+numerically stabilized Softmax formulations.
 
-| Formulation | Principal Operations |
-|---|---|
-| Direct Softmax | EXP, ADD, DIV |
-| Numerically Stabilized Softmax | MAX, SUB, EXP, ADD, DIV |
-| Log-Domain Softmax | EXP, ADD, LN, SUB |
+The maximum input value will be subtracted before exponentiation
+to reduce the risk of numerical overflow.
 
-The formulations will be evaluated according to numerical stability,
-hardware complexity, latency and resource utilization.
+Let:
+
+```math
+m = \max_j(x_j)
+```
+
+### Alternative 1 — Numerically Stabilized Softmax
+
+```math
+y_i =
+\frac{e^{x_i-m}}
+{\sum_{j=1}^{N}e^{x_j-m}}
+```
+
+Required arithmetic operations:
+
+- Maximum-value detection.
+- Subtraction.
+- Exponentiation.
+- Summation.
+- Division.
+
+### Alternative 2 — Numerically Stabilized Log-Domain Softmax
+
+```math
+y_i =
+\exp\left(
+(x_i-m)-\ln\left(\sum_{j=1}^{N}e^{x_j-m}\right)
+\right)
+```
+
+Required arithmetic operations:
+
+- Maximum-value detection.
+- Subtraction.
+- Exponentiation.
+- Summation.
+- Natural logarithm.
+- Final exponentiation.
+
+The logarithmic formulation eliminates the requirement for an explicit
+division operation but introduces additional arithmetic stages.
+
+Both formulations will be investigated according to their numerical
+accuracy, numerical stability, hardware complexity, computational
+latency and PPA characteristics.
 
 ### Circuit Sharing
 
-Circuit sharing will be investigated as an architectural approach to
-reducing physical hardware duplication through arithmetic circuit reuse.
+Circuit sharing will be investigated as an architectural approach
+to reducing physical hardware duplication by reusing arithmetic
+circuits across computational stages.
 
-The evaluation will consider:
+The investigation will consider:
 
 - Dedicated arithmetic circuits.
-- Parallel computational units.
-- Shared arithmetic circuits.
-- Multiplexing and scheduling overhead.
+- Parallel arithmetic architectures.
+- Shared arithmetic resources.
+- Multiplexing overhead.
 - Control logic complexity.
+- Computational scheduling.
 - Latency and throughput trade-offs.
+- Hardware resource utilization.
 
 RTL source-code reuse and physical circuit sharing will be treated
 as distinct architectural concepts.
+
+Circuit sharing across different nonlinear functions remains an
+optional research extension.
+
+---
 
 ## HDL Integration
 
 FloPoCo generates synthesizable VHDL arithmetic cores.
 
-Integration with the existing accelerator may involve:
+Following supervisor guidance, the generated VHDL cores will be
+retained and integrated using Verilog/SystemVerilog wrappers.
 
-- Mixed-language VHDL and Verilog/SystemVerilog implementations.
-- Verilog/SystemVerilog interface wrappers.
-- Translation of generated VHDL into Verilog/SystemVerilog, if required.
+Cadence Xcelium will support mixed-language simulation and
+accelerator-level functional verification.
 
-Any translated implementation will be verified against the original
-generated RTL to establish functional equivalence.
+The planned HDL architecture is:
 
-The final integration approach will depend on compatibility with the
-available simulation and synthesis tools.
+```text
+Verilog / SystemVerilog wrapper
+               |
+               v
+     FloPoCo-generated VHDL
+          arithmetic core
+```
+
+VHDL-to-Verilog translation is not part of the planned integration flow.
+
+GHDL will initially be used for independent VHDL module verification,
+followed by mixed-language verification in Xcelium.
+
+---
 
 ## Verification Methodology
 
@@ -190,78 +299,140 @@ Each arithmetic and numerical conversion unit will be independently
 verified using software reference models and automated self-checking
 RTL testbenches.
 
-Reference models may be implemented in Python, C++ or another
+Software reference models may be implemented in Python, C++ or another
 appropriate numerical computing environment.
+
+### Verification Flow
+
+```text
+                     Test vectors
+                    /            \
+                   v              v
+          Software reference    RTL design
+                 model             (DUT)
+                   |                |
+                   v                v
+            Expected result    Actual result
+                    \            /
+                     v          v
+                    Comparison
+                         |
+                         v
+                Verification results
+```
+
+### Verification Coverage
+
+| Component | Verification Approach |
+|---|---|
+| Unary FP16 operators | Exhaustive testing where feasible |
+| Binary FP16 operators | Directed, randomized and boundary-condition testing |
+| Numerical conversion units | Exhaustive testing where feasible for fixed configurations |
+| Parallel arithmetic modules | Lane independence and interface verification |
+| Softmax | Vector-level functional and numerical verification |
+| Integrated accelerator | Accelerator-level functional verification |
+
+A unary FP16 operator has 65,536 possible input bit patterns.
+
+A binary FP16 operator has 4,294,967,296 possible input combinations.
 
 Verification will include:
 
-- Exhaustive unary FP16 testing where feasible (65,536 input patterns).
-- Directed and randomized multi-input testing.
+- Representative numerical values.
+- Directed corner cases.
+- Randomized inputs.
 - Numerical boundary conditions.
-- Special floating-point values.
-- Overflow and underflow conditions.
-- Rounding behavior.
-- Lane independence and interface correctness.
+- Positive and negative zero.
+- Normal and subnormal values.
+- Infinity and NaN handling.
+- Overflow and underflow behavior.
+- Operator-specific rounding behavior.
+- Interface correctness.
 
-Numerical accuracy will be characterized using:
+Special floating-point values will be evaluated according to the
+specification of each arithmetic operator.
+
+### Numerical Accuracy Metrics
 
 - Absolute error.
 - Relative error.
-- ULP (Units in the Last Place) error.
-- Maximum and mean numerical error.
-- Operator-specific rounding specifications.
+- ULP (unit in the last place) error.
+- Maximum numerical error.
+- Mean numerical error.
+- Operator-specific rounding compliance.
+- Softmax normalization error, where applicable.
 
 Functional correctness will be distinguished from numerical
 approximation error.
 
 Verification will progress incrementally from individual arithmetic
-units to complete nonlinear computational architectures and
+units and conversion units to the complete Softmax architecture and
 accelerator-level integration.
 
-## Hardware Evaluation and Benchmarking
+---
 
-The proposed FP16 architecture will be evaluated against the existing
-quantized Softmax implementation under consistent implementation
-conditions wherever possible.
+## Hardware Implementation and Benchmarking
 
-### Evaluation Platforms
+The proposed FP16 Softmax architecture and the existing quantized
+baseline will be evaluated under consistent implementation conditions
+wherever possible.
 
-| Platform | Evaluation Purpose |
+The comparative analysis will characterize the trade-offs between
+numerical accuracy and hardware implementation cost.
+
+### Evaluation Environments
+
+| Environment | Evaluation Purpose |
 |---|---|
-| Software reference models | Mathematical and numerical accuracy |
-| GHDL | Initial RTL functional verification |
+| Python / C++ | Mathematical and numerical reference modeling |
+| GHDL | Initial VHDL functional verification |
+| GTKWave | Waveform inspection and debugging |
 | Cadence Xcelium | Mixed-language and accelerator-level simulation |
-| FPGA | Hardware utilization, timing, throughput and power evaluation |
-| ASIC (optional) | Technology-specific synthesis and physical PPA evaluation |
+| FPGA | Synthesis, implementation, timing and hardware evaluation |
+| ASIC (optional) | Technology-specific synthesis and physical implementation |
 
 ### Evaluation Metrics
 
 | Metric | Description |
 |---|---|
-| Numerical Accuracy | Comparison against software reference results |
-| Latency | Time or cycles required to complete a computation |
-| Throughput | Computational operations per unit of time |
+| Numerical Accuracy | Error relative to software reference results |
+| Latency | Time or clock cycles required to complete a computation |
+| Throughput | Number of computations completed per unit of time |
 | Operating Frequency | Timing performance |
 | Resource Utilization | LUTs, flip-flops, DSP blocks and memory resources |
 | Area | Technology-appropriate hardware implementation cost |
 | Power | Estimated or measured power consumption |
 | Energy Efficiency | Energy required per computation |
 
-The comparative evaluation will include the overhead introduced by
-numerical conversion units, interface logic, control circuitry and
-any implemented circuit-sharing mechanisms.
+The comparative evaluation will include the overhead introduced by:
+
+- Numerical conversion units.
+- Arithmetic units.
+- Interface logic.
+- Control circuitry.
+- Multiplexing and scheduling mechanisms.
+- Implemented circuit-sharing mechanisms.
+
+Xcelium will support functional verification and cycle-level
+performance analysis, while synthesis and FPGA implementation
+will provide hardware resource, timing and power estimates.
+
+Where suitable models and infrastructure are available, the effect
+on Transformer inference accuracy may also be investigated.
+
+---
 
 ## Optional Research Extensions
 
 The following activities are outside the currently defined primary
-project scope and will be considered only after successful completion
+project scope and will only be considered after successful completion
 of the primary objectives.
 
-### Additional Nonlinear Operations
+### Additional Nonlinear Operators
 
 - FP16 GELU implementation.
 - FP16 LayerNorm implementation.
-- Circuit sharing across nonlinear Transformer operations.
+- Circuit sharing across nonlinear Transformer operators.
 - Extended Transformer-level numerical accuracy evaluation.
 - Evaluation of the impact on overall accelerator PPA.
 
@@ -270,79 +441,143 @@ of the primary objectives.
 - Standard-cell logic synthesis.
 - Technology mapping.
 - Floorplanning.
-- Placement and routing.
-- Timing analysis.
+- Placement.
+- Clock-tree synthesis, where applicable.
+- Routing.
+- Static timing analysis.
 - Power estimation.
 - Post-layout PPA characterization.
 - Potential hard macro development.
 - Potential System-on-Chip (SoC) integration.
 - Comparative FPGA and ASIC evaluation.
 
-These extensions depend on project progress, remaining development
-time, supervisor approval and available laboratory resources.
+These extensions would enable investigation of architectural
+trade-offs across FPGA and ASIC technologies while covering
+additional stages of the digital VLSI development flow.
+
+Comparisons will account for differences in implementation
+technology, hardware resources, timing constraints and power
+estimation methodologies.
+
+All extensions are subject to remaining development time,
+supervisor approval and available laboratory resources.
+
+---
+
+## Project Roadmap
+
+The project follows an incremental development methodology.
+
+| Period | Milestone |
+|---|---|
+| Nov–Dec 2026 | Literature review, TR-PTQ architecture analysis and FloPoCo setup |
+| Dec 2026–Jan 2027 | FP16 arithmetic development and verification |
+| Jan–Feb 2027 | Numerical conversion unit development and verification |
+| Feb–Mar 2027 | FP16 Softmax architecture and implementation |
+| Mar–Apr 2027 | TR-PTQ integration and Xcelium verification |
+| Apr–May 2027 | FPGA implementation and benchmarking |
+| May–Jul 2027 | Comparative evaluation and final documentation |
+| Time permitting | Optional research extensions |
+
+The proposed timeline and division of responsibilities may be
+adjusted based on project progress, individual availability
+and technical requirements.
+
+Both students collaborate through this shared GitHub repository.
+
+Development, verification and experimental results will be
+documented throughout the project.
+
+---
+
+## Academic Reports
+
+Official academic deliverables submitted through Lamda are
+organized separately from technical development documentation.
+
+See the [Academic Reports](reports/) directory.
+
+| Deliverable | Version | Submission Date | Status |
+|---|---|---|---|
+| Research Proposal | V1.0 | 2026-12-14 | Submitted |
+| Interim Report | TBD | TBD | Planned |
+| Final Project Report | TBD | TBD | Planned |
+
+The research proposal was reviewed by the project supervisor,
+revised according to his feedback and submitted through Lamda
+on December 14, 2026.
+
+The submitted proposal establishes the research scope and
+planned development methodology.
+
+---
 
 ## Current Progress
 
-### Project Setup
+### Academic Milestones
 
-- [x] WSL2 and Ubuntu development environment.
-- [x] FloPoCo installation.
-- [x] Shared GitHub repository.
-- [x] Initial research literature review.
-- [x] Initial research proposal draft.
-- [ ] Detailed TR-PTQ RTL architecture analysis.
+- [x] Establish official project title.
+- [x] Define primary and optional research objectives.
+- [x] Prepare research proposal.
+- [x] Complete supervisor review.
+- [x] Incorporate supervisor corrections.
+- [x] Submit Research Proposal V1.0 through Lamda.
+- [ ] Receive research proposal grade.
+- [ ] Prepare interim report.
+- [ ] Prepare final project report.
+
+### Development Environment
+
+- [x] Configure WSL2 and Ubuntu.
+- [x] Configure VS Code development environment.
+- [x] Install and compile FloPoCo.
+- [x] Establish shared GitHub repository.
+- [x] Generate initial FP16 exponential core.
+- [ ] Complete detailed TR-PTQ architecture analysis.
 
 ### FP16 Arithmetic Library
 
-- [x] Generate FP16 exponential core.
-- [ ] Implement and verify eight-lane exponential module.
-- [ ] Develop FP16 exponential software reference model.
-- [ ] Complete exponential numerical accuracy evaluation.
-- [ ] Generate and verify FP16 logarithm unit.
-- [ ] Generate and verify FP16 addition unit.
-- [ ] Generate and verify FP16 subtraction unit.
-- [ ] Generate and verify FP16 division unit.
+| Arithmetic Unit | Last Recorded Status |
+|---|---|
+| EXP | FloPoCo core generated |
+| LN | Development planned |
+| ADD | Development planned |
+| SUB | Development planned |
+| DIV | Development planned |
 
-### Numerical Conversion
+Detailed technical progress and verification results will be
+maintained within the corresponding module documentation.
+
+### Numerical Conversion and Integration
 
 - [ ] Analyze TR-PTQ numerical interfaces.
-- [ ] Implement integer-to-FP16 conversion.
-- [ ] Implement FP16-to-integer conversion.
-- [ ] Verify numerical conversion units.
-
-### Softmax and Integration
-
-- [ ] Evaluate alternative Softmax formulations.
-- [ ] Implement FP16 Softmax architecture.
-- [ ] Verify FP16 Softmax architecture.
-- [ ] Evaluate HDL integration alternatives.
+- [ ] Develop and verify numerical conversion units.
+- [ ] Evaluate numerically stabilized Softmax formulations.
+- [ ] Implement FP16 Softmax.
+- [ ] Verify FP16 Softmax.
+- [ ] Implement mixed-language integration.
 - [ ] Integrate FP16 Softmax into TR-PTQ.
-- [ ] Perform accelerator-level verification using Xcelium.
+- [ ] Perform accelerator-level verification.
 
 ### Hardware Evaluation
 
-- [ ] FPGA synthesis.
-- [ ] FPGA implementation.
-- [ ] Numerical accuracy benchmarking.
-- [ ] Comparative PPA evaluation.
-- [ ] Documentation and final analysis.
+- [ ] Complete synthesis.
+- [ ] Perform FPGA implementation.
+- [ ] Characterize numerical accuracy.
+- [ ] Evaluate hardware resource utilization.
+- [ ] Perform comparative PPA analysis.
+- [ ] Document experimental results.
+
+Optional research extensions are not included in the primary
+completion checklist.
+
+---
 
 ## Repository Structure
 
-### Current Structure
+The repository will evolve throughout the project.
 
-```text
-final-project/
-├── exp/
-│   ├── rtl/
-│   │   └── exp_fp16.vhdl
-│   ├── tb/
-│   └── sim/
-├── README.md
-└── .gitignore
-```
-
-### Planned Structure
+### Planned Organization
 
 ```text
 final-project/
@@ -359,12 +594,17 @@ final-project/
 ├── integration/
 ├── benchmarks/
 ├── docs/
+├── reports/
+│   ├── README.md
+│   ├── research_proposal/
+│   ├── interim_report/
+│   └── final_report/
 ├── scripts/
 ├── README.md
 └── .gitignore
 ```
 
-Each arithmetic module will generally contain:
+Individual arithmetic modules will generally follow the structure:
 
 ```text
 module/
@@ -374,7 +614,28 @@ module/
 └── README.md
 ```
 
-The repository structure will evolve according to project requirements.
+### Directory Purposes
+
+| Directory | Purpose |
+|---|---|
+| exp/ | FP16 exponential arithmetic |
+| ln/ | FP16 natural logarithm arithmetic |
+| add/ | FP16 addition arithmetic |
+| sub/ | FP16 subtraction arithmetic |
+| div/ | FP16 division arithmetic |
+| conversions/ | Numerical format conversion units |
+| softmax/ | Softmax computational architectures |
+| reference_models/ | Independent software reference models |
+| integration/ | Accelerator integration RTL |
+| benchmarks/ | Numerical and hardware evaluation results |
+| docs/ | Technical documentation and architectural decisions |
+| reports/ | Official academic deliverables |
+| scripts/ | Development, verification and automation scripts |
+
+Directories will be introduced as the corresponding development
+activities progress.
+
+---
 
 ## Development Tools
 
@@ -389,17 +650,17 @@ The repository structure will evolve according to project requirements.
 
 - Python
 - C++
-- Other numerical computing tools, where appropriate
+- Additional numerical computing tools where appropriate
 
 ### Simulation and Verification
 
 - GHDL
 - GTKWave
-- Cadence Xcelium (planned)
+- Cadence Xcelium
 
 ### Hardware Implementation
 
-- FPGA synthesis and implementation tools (planned)
+- FPGA synthesis and implementation tools
 - ASIC synthesis tools (optional)
 - Physical design tools (optional)
 
@@ -411,73 +672,91 @@ The repository structure will evolve according to project requirements.
 - Git
 - GitHub
 
-## Reproducing the FP16 Exponential Core
+---
 
-The initial exponential core was generated using FloPoCo:
+## Reproducing the Initial FP16 Exponential Core
+
+The initial IEEE 754 binary16 exponential core was generated
+using FloPoCo:
 
 ```bash
 flopoco IEEEFPExp wE=5 wF=10
 ```
 
-Generated configuration:
+### Generated Configuration
 
 | Parameter | Value |
 |---|---|
-| Exponent width | 5 |
-| Fraction width | 10 |
+| Exponent width | 5 bits |
+| Fraction width | 10 bits |
 | Guard bits | 4 |
 | IEEE floating-point mode | Enabled |
 | Architecture | Combinational |
 | Target | DummyFPGA |
 
-The generated VHDL is stored at:
+The original generated VHDL is available in the exponential
+module RTL directory:
 
 ```text
 exp/rtl/exp_fp16.vhdl
 ```
 
-FloPoCo is required for generating additional arithmetic cores but
-is not required for simulating the already generated VHDL files.
+FloPoCo is required for generating additional arithmetic cores
+but is not required for simulating already generated VHDL files.
+
+FloPoCo-generated timing estimates are preliminary and must not
+be treated as measured FPGA or ASIC implementation results.
+
+---
 
 ## Research References
 
-1. EnICS Laboratory — TR-PTQ.
+1. EnICS Laboratory — TR-PTQ.  
    https://github.com/enics-labs/TR-PTQ
 
 2. QUARK: Quantization-Enabled Circuit Sharing for Transformer
-   Acceleration by Exploiting Common Patterns in Nonlinear Operations.
+   Acceleration by Exploiting Common Patterns in Nonlinear Operations.  
    https://arxiv.org/abs/2511.06767
 
-3. FloPoCo — Floating-Point and Arithmetic Core Generation.
+3. FloPoCo — Floating-Point and Arithmetic Core Generation.  
    https://www.flopoco.org/
 
-4. IEEE Standard for Floating-Point Arithmetic, IEEE Std 754-2019.
+4. IEEE Standard for Floating-Point Arithmetic,
+   IEEE Std 754-2019.
+
+---
 
 ## Project Team
 
-**Students**
+### Students
 
 - Lior Cohen
 - Maayan Jackson
 
-**Project Supervisor**
+### Project Supervisor
 
 - Ofek Sharabi
 
-**Academic Supervisor**
+### Academic Supervisor
 
 - Prof. Adam Teman
 
-**Institution**
+### Institution
 
 Bar-Ilan University  
 Faculty of Engineering  
 EnICS Laboratory
 
+---
+
 ## Project Status
 
-Active development — preliminary research and arithmetic unit
-implementation.
+**Active Development — Research Proposal Submitted**
 
-The research scope, milestones and architectural decisions are
-subject to supervisor review and may evolve throughout the project.
+The project has completed its initial academic milestone and
+is progressing through arithmetic unit development, functional
+verification and architectural investigation.
+
+The research scope, implementation decisions, timeline and
+division of responsibilities may evolve according to project
+progress, experimental findings and supervisor guidance.
