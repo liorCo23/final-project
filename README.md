@@ -580,7 +580,7 @@ completion checklist.
 
 The repository will evolve throughout the project.
 
-### Planned Organization
+### Repository Organization
 
 ```text
 final-project/
@@ -601,7 +601,10 @@ final-project/
 │   ├── README.md
 │   ├── research_proposal/
 │   ├── interim_report/
-│   └── final_report/
+│   ├── abstract_report/
+│   ├── research_poster/
+│   ├── report_presentation/
+│   └── research_book/
 ├── scripts/
 ├── README.md
 └── .gitignore
