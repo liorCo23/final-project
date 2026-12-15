@@ -1,2 +1,2 @@
 # Include executable Tcl verification scripts in language statistics
-docs/environment_verification/vivado/*.tcl linguist-documentation=false
+docs/environment_verification/vivado/*.tcl linguist-documentation=false linguist-detectable=true linguist-language=Tcl
