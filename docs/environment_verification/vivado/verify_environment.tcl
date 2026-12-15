@@ -25,7 +25,7 @@
 set script_dir [file dirname [file normalize [info script]]]
 set repo_root [file normalize [file join $script_dir ../../..]]
 
-set rtl_file [file join $repo_root exp rtl exp_fp16.vhdl]
+set rtl_file [file join $repo_root arithmetic exp rtl exp_fp16.vhdl]
 set top_entity IEEEFPExp_5_10_comb_uid2
 set fpga_part xc7a100tcsg324-1
 set max_delay 30.000

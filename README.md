@@ -610,15 +610,17 @@ The repository will evolve throughout the project.
 
 ```text
 final-project/
-├── exp/
-├── ln/
-├── add/
-├── sub/
-├── div/
-├── conversions/
+├── arithmetic/
+│   ├── add/
+│   ├── div/
+│   ├── exp/
+│   ├── ln/
+│   └── sub/
+├── converters/
 │   ├── int8_to_fp16/
 │   └── fp16_to_int8/
-├── softmax/
+├── nonlinear_operators/
+│   └── softmax/
 ├── reference_models/
 ├── integration/
 ├── benchmarks/
@@ -633,6 +635,7 @@ final-project/
 │   └── research_book/
 ├── scripts/
 ├── README.md
+├── .gitattributes
 └── .gitignore
 ```
 
@@ -650,17 +653,19 @@ module/
 
 | Directory | Purpose |
 |---|---|
-| exp/ | FP16 exponential arithmetic |
-| ln/ | FP16 natural logarithm arithmetic |
-| add/ | FP16 addition arithmetic |
-| sub/ | FP16 subtraction arithmetic |
-| div/ | FP16 division arithmetic |
-| conversions/ | Numerical format conversion units |
-| softmax/ | Softmax computational architectures |
-| reference_models/ | Independent software reference models |
+| arithmetic/ | Reusable hardware arithmetic units |
+| arithmetic/add/ | FP16 addition arithmetic |
+| arithmetic/div/ | FP16 division arithmetic |
+| arithmetic/exp/ | FP16 exponential arithmetic |
+| arithmetic/ln/ | FP16 natural logarithm arithmetic |
+| arithmetic/sub/ | FP16 subtraction arithmetic |
+| converters/ | Numerical conversion and quantization hardware |
+| nonlinear_operators/ | Complete nonlinear neural-network hardware architectures |
+| nonlinear_operators/softmax/ | FP16 Softmax computational architectures |
+| reference_models/ | Independent software reference models for functional verification and numerical accuracy evaluation |
 | integration/ | Accelerator integration RTL |
-| benchmarks/ | Numerical and hardware evaluation results |
-| docs/ | Technical documentation and architectural decisions |
+| benchmarks/ | Formal numerical and hardware evaluation results |
+| docs/ | Technical documentation, environment verification and architectural decisions |
 | reports/ | Official academic deliverables |
 | scripts/ | Development, verification and automation scripts |
 
@@ -733,7 +738,7 @@ The original generated VHDL is available in the exponential
 module RTL directory:
 
 ```text
-exp/rtl/exp_fp16.vhdl
+arithmetic/exp/rtl/exp_fp16.vhdl
 ```
 
 FloPoCo is required for generating additional arithmetic cores

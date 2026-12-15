@@ -103,6 +103,18 @@ Regenerated outputs are stored in a separate, Git-ignored
 `generated/` directory to preserve the original verification
 reports.
 
+### Post-Reorganization Validation
+
+The Tcl script was successfully revalidated on December 15, 2026,
+following the repository directory reorganization.
+
+The updated script successfully loaded the relocated FP16 exponential
+RTL source and completed synthesis, placement, routing, timing
+analysis, power estimation, report export and checkpoint generation.
+
+The reported resource utilization and timing results reproduced
+the corresponding results of the original manual verification run.
+
 ## 5. Observed Implementation Results
 
 ### Resource Utilization
