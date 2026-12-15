@@ -527,8 +527,11 @@ planned development methodology.
 - [x] Incorporate supervisor corrections.
 - [x] Submit Research Proposal V1.0 through Lamda.
 - [ ] Receive research proposal grade.
-- [ ] Prepare interim report.
-- [ ] Prepare final project report.
+- [ ] Submit Interim Report (11-03-2027).
+- [ ] Submit Short Summary Report — Abstract (25-05-2027).
+- [ ] Submit Presentation Slides for the Oral Exam (17-06-2027).
+- [ ] Submit Research Poster (17-06-2027).
+- [ ] Submit Final Project Report — Research Book (31-07-2027).
 
 ### Development Environment
 
