@@ -68,3 +68,9 @@ venv/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# ==================================================
+# Universal Ctags generated index
+# ==================================================
+
+tags
