@@ -1,0 +1,325 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2024.2 (win64) Build 5239630 Fri Nov 08 22:35:27 MST 2024
+| Date         : Tue Dec 15 17:48:37 2026
+| Host         : [Redacted]
+| Command      : report_timing_summary -file docs/environment_verification/vivado/reports/timing_summary_post_route.rpt
+| Design       : IEEEFPExp_5_10_comb_uid2
+| Device       : 7a100t-csg324
+| Speed File   : -1  PRODUCTION 1.23 2018-06-13
+| Design State : Routed
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Summary Report
+
+------------------------------------------------------------------------------------------------
+| Timer Settings
+| --------------
+------------------------------------------------------------------------------------------------
+
+  Enable Multi Corner Analysis               :  Yes
+  Enable Pessimism Removal                   :  Yes
+  Pessimism Removal Resolution               :  Nearest Common Node
+  Enable Input Delay Default Clock           :  No
+  Enable Preset / Clear Arcs                 :  No
+  Disable Flight Delays                      :  No
+  Ignore I/O Paths                           :  No
+  Timing Early Launch at Borrowing Latches   :  No
+  Borrow Time for Max Delay Exceptions       :  Yes
+  Merge Timing Exceptions                    :  Yes
+  Inter-SLR Compensation                     :  Conservative
+
+  Corner  Analyze    Analyze
+  Name    Max Paths  Min Paths
+  ------  ---------  ---------
+  Slow    Yes        Yes
+  Fast    Yes        Yes
+
+
+------------------------------------------------------------------------------------------------
+| Report Methodology
+| ------------------
+------------------------------------------------------------------------------------------------
+
+No report available as report_methodology has not been run prior. Run report_methodology on the current design for the summary of methodology violations.
+
+
+
+check_timing report
+
+Table of Contents
+-----------------
+1. checking no_clock (0)
+2. checking constant_clock (0)
+3. checking pulse_width_clock (0)
+4. checking unconstrained_internal_endpoints (0)
+5. checking no_input_delay (0)
+6. checking no_output_delay (0)
+7. checking multiple_clock (0)
+8. checking generated_clocks (0)
+9. checking loops (0)
+10. checking partial_input_delay (16)
+11. checking partial_output_delay (0)
+12. checking latch_loops (0)
+
+1. checking no_clock (0)
+------------------------
+ There are 0 register/latch pins with no clock.
+
+
+2. checking constant_clock (0)
+------------------------------
+ There are 0 register/latch pins with constant_clock.
+
+
+3. checking pulse_width_clock (0)
+---------------------------------
+ There are 0 register/latch pins which need pulse_width check
+
+
+4. checking unconstrained_internal_endpoints (0)
+------------------------------------------------
+ There are 0 pins that are not constrained for maximum delay.
+
+ There are 0 pins that are not constrained for maximum delay due to constant clock.
+
+
+5. checking no_input_delay (0)
+------------------------------
+ There are 0 input ports with no input delay specified.
+
+ There are 0 input ports with no input delay but user has a false path constraint.
+
+
+6. checking no_output_delay (0)
+-------------------------------
+ There are 0 ports with no output delay specified.
+
+ There are 0 ports with no output delay but user has a false path constraint
+
+ There are 0 ports with no output delay but with a timing clock defined on it or propagating through it
+
+
+7. checking multiple_clock (0)
+------------------------------
+ There are 0 register/latch pins with multiple clocks.
+
+
+8. checking generated_clocks (0)
+--------------------------------
+ There are 0 generated clocks that are not connected to a clock source.
+
+
+9. checking loops (0)
+---------------------
+ There are 0 combinational loops in the design.
+
+
+10. checking partial_input_delay (16)
+-------------------------------------
+ There are 16 input ports with partial input delay specified. (HIGH)
+
+
+11. checking partial_output_delay (0)
+-------------------------------------
+ There are 0 ports with partial output delay specified.
+
+
+12. checking latch_loops (0)
+----------------------------
+ There are 0 combinational latch loops in the design through latch input
+
+
+
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+     -0.919      -11.471                     15                   15           NA           NA                     NA                   NA           NA           NA                      NA                    NA
+
+
+Timing constraints are not met.
+
+
+------------------------------------------------------------------------------------------------
+| Clock Summary
+| -------------
+------------------------------------------------------------------------------------------------
+
+Clock            Waveform(ns)       Period(ns)      Frequency(MHz)
+-----            ------------       ----------      --------------
+exp_virtual_clk  {0.000 15.000}     30.000          33.333
+
+
+------------------------------------------------------------------------------------------------
+| Intra Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+Clock             WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints
+-----             -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------
+
+
+------------------------------------------------------------------------------------------------
+| Inter Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+From Clock    To Clock          WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints
+----------    --------          -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------
+
+
+------------------------------------------------------------------------------------------------
+| Other Path Groups Table
+| -----------------------
+------------------------------------------------------------------------------------------------
+
+Path Group        From Clock        To Clock              WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints
+----------        ----------        --------              -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------
+**default**       input port clock                         -0.919      -11.471                     15                   15
+
+
+------------------------------------------------------------------------------------------------
+| Timing Details
+| --------------
+------------------------------------------------------------------------------------------------
+
+
+---------------------------------------------------------------------------------------------------
+Path Group:  **default**
+From Clock:  input port clock
+  To Clock:
+
+Setup :           15  Failing Endpoints,  Worst Slack       -0.919ns,  Total Violation      -11.471ns
+Hold  :           NA  Failing Endpoints,  Worst Slack           NA  ,  Total Violation           NA
+---------------------------------------------------------------------------------------------------
+
+
+Max Delay Paths
+--------------------------------------------------------------------------------------
+Slack (VIOLATED) :        -0.919ns  (required time - arrival time)
+  Source:                 X[11]
+                            (input port)
+  Destination:            R[12]
+  Path Group:             **default**
+  Path Type:              Max at Slow Process Corner
+  Requirement:            30.000ns  (MaxDelay Path 30.000ns)
+  Data Path Delay:        30.919ns  (logic 11.924ns (38.564%)  route 18.995ns (61.436%))
+  Logic Levels:           41  (CARRY4=14 IBUF=1 LUT2=3 LUT3=2 LUT4=3 LUT5=5 LUT6=12 OBUF=1)
+  Output Delay:           0.000ns
+  Timing Exception:       MaxDelay Path 30.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+    N16                                               0.000     0.000 r  X[11] (IN)
+                         net (fo=0)                   0.000     0.000    X[11]
+    N16                  IBUF (Prop_ibuf_I_O)         0.954     0.954 r  X_IBUF[11]_inst/O
+                         net (fo=26, routed)          1.622     2.576    roundedExpSigOperandAdder/X_IBUF[11]
+    SLICE_X0Y74          LUT5 (Prop_lut5_I1_O)        0.124     2.700 r  roundedExpSigOperandAdder/g0_b0_i_19/O
+                         net (fo=15, routed)          0.653     3.353    roundedExpSigOperandAdder/X[14]_1
+    SLICE_X1Y76          LUT6 (Prop_lut6_I4_O)        0.124     3.477 f  roundedExpSigOperandAdder/g0_b0_i_18/O
+                         net (fo=2, routed)           0.611     4.088    exp_helper/theYAdder/plusOp_carry__1_i_2_1
+    SLICE_X3Y73          LUT5 (Prop_lut5_I0_O)        0.124     4.212 f  exp_helper/theYAdder/plusOp_carry__1_i_10/O
+                         net (fo=2, routed)           0.495     4.707    exp_helper/theYAdder/plusOp_carry__1_i_10_n_0
+    SLICE_X3Y72          LUT3 (Prop_lut3_I2_O)        0.124     4.831 f  exp_helper/theYAdder/g0_b0_i_16/O
+                         net (fo=3, routed)           0.308     5.139    roundedExpSigOperandAdder/g0_b9
+    SLICE_X5Y72          LUT6 (Prop_lut6_I5_O)        0.124     5.263 r  roundedExpSigOperandAdder/g0_b0_i_5/O
+                         net (fo=10, routed)          0.636     5.899    roundedExpSigOperandAdder/sel[4]
+    SLICE_X3Y71          LUT5 (Prop_lut5_I4_O)        0.124     6.023 r  roundedExpSigOperandAdder/g0_b0/O
+                         net (fo=2, routed)           0.660     6.683    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_3__0_0[0]
+    SLICE_X2Y69          LUT4 (Prop_lut4_I3_O)        0.124     6.807 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_8/O
+                         net (fo=1, routed)           0.000     6.807    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_8_n_0
+    SLICE_X2Y69          CARRY4 (Prop_carry4_S[0]_CO[3])
+                                                      0.513     7.320 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_3__0/CO[3]
+                         net (fo=1, routed)           0.000     7.320    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_3__0_n_0
+    SLICE_X2Y70          CARRY4 (Prop_carry4_CI_CO[3])
+                                                      0.117     7.437 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_1__0/CO[3]
+                         net (fo=1, routed)           0.000     7.437    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_1__0_n_0
+    SLICE_X2Y71          CARRY4 (Prop_carry4_CI_O[1])
+                                                      0.323     7.760 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0_i_2__0/O[1]
+                         net (fo=21, routed)          1.028     8.788    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp[9]
+    SLICE_X2Y68          LUT6 (Prop_lut6_I5_O)        0.306     9.094 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0__0/O
+                         net (fo=1, routed)           0.394     9.488    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/g0_b0__0_n_0
+    SLICE_X1Y68          LUT3 (Prop_lut3_I2_O)        0.124     9.612 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_8__2/O
+                         net (fo=1, routed)           0.000     9.612    exp_helper/theYAdder/RR__1_carry__0_i_2_0[0]
+    SLICE_X1Y68          CARRY4 (Prop_carry4_S[0]_CO[3])
+                                                      0.532    10.144 r  exp_helper/theYAdder/plusOp_carry/CO[3]
+                         net (fo=1, routed)           0.000    10.144    exp_helper/theYAdder/plusOp_carry_n_0
+    SLICE_X1Y69          CARRY4 (Prop_carry4_CI_CO[3])
+                                                      0.114    10.258 r  exp_helper/theYAdder/plusOp_carry__0/CO[3]
+                         net (fo=1, routed)           0.000    10.258    exp_helper/theYAdder/plusOp_carry__0_n_0
+    SLICE_X1Y70          CARRY4 (Prop_carry4_CI_O[1])
+                                                      0.334    10.592 r  exp_helper/theYAdder/plusOp_carry__1/O[1]
+                         net (fo=187, routed)         1.176    11.768    exp_helper/ExpATable/plusOp_carry_i_9__1[1]
+    SLICE_X1Y66          LUT4 (Prop_lut4_I0_O)        0.303    12.071 r  exp_helper/ExpATable/RR__1_carry_i_40/O
+                         net (fo=2, routed)           0.815    12.887    exp_helper/ExpATable/RR__1_carry_i_40_n_0
+    SLICE_X3Y66          LUT6 (Prop_lut6_I3_O)        0.124    13.011 r  exp_helper/ExpATable/RR__1_carry_i_21/O
+                         net (fo=2, routed)           0.652    13.662    exp_helper/ExpATable/RR__1_carry_i_21_n_0
+    SLICE_X0Y67          LUT6 (Prop_lut6_I0_O)        0.124    13.786 r  exp_helper/ExpATable/RR__1_carry_i_13/O
+                         net (fo=9, routed)           0.621    14.407    exp_helper/theYAdder/RR__1_carry__0_i_6_0
+    SLICE_X3Y67          LUT4 (Prop_lut4_I1_O)        0.124    14.531 r  exp_helper/theYAdder/RR__1_carry__0_i_9/O
+                         net (fo=2, routed)           0.831    15.362    exp_helper/theYAdder/RR__1_carry__0_i_9_n_0
+    SLICE_X0Y67          LUT6 (Prop_lut6_I2_O)        0.124    15.486 r  exp_helper/theYAdder/RR__1_carry__0_i_2/O
+                         net (fo=2, routed)           0.573    16.059    exp_helper/theYAdder/RR__1_carry__0_i_7_0[1]
+    SLICE_X2Y66          LUT2 (Prop_lut2_I0_O)        0.124    16.183 r  exp_helper/theYAdder/RR__1_carry__0_i_5/O
+                         net (fo=1, routed)           0.000    16.183    exp_helper/TheLowerProduct/plusOp_carry_i_73_0[1]
+    SLICE_X2Y66          CARRY4 (Prop_carry4_S[1]_O[2])
+                                                      0.578    16.761 r  exp_helper/TheLowerProduct/RR__1_carry__0/O[2]
+                         net (fo=1, routed)           0.663    17.424    exp_helper/TheFinalAdder/RR[3]
+    SLICE_X2Y61          LUT2 (Prop_lut2_I1_O)        0.301    17.725 r  exp_helper/TheFinalAdder/plusOp_carry_i_71/O
+                         net (fo=1, routed)           0.000    17.725    exp_helper/theYAdder/plusOp_carry_i_45_1[3]
+    SLICE_X2Y61          CARRY4 (Prop_carry4_S[3]_CO[3])
+                                                      0.376    18.101 r  exp_helper/theYAdder/plusOp_carry_i_52/CO[3]
+                         net (fo=1, routed)           0.000    18.101    exp_helper/theYAdder/plusOp_carry_i_52_n_0
+    SLICE_X2Y62          CARRY4 (Prop_carry4_CI_CO[3])
+                                                      0.117    18.218 r  exp_helper/theYAdder/plusOp_carry_i_46/CO[3]
+                         net (fo=1, routed)           0.000    18.218    exp_helper/theYAdder/plusOp_carry_i_46_n_0
+    SLICE_X2Y63          CARRY4 (Prop_carry4_CI_CO[3])
+                                                      0.117    18.335 r  exp_helper/theYAdder/plusOp_carry_i_22/CO[3]
+                         net (fo=1, routed)           0.000    18.335    exp_helper/theYAdder/plusOp_carry_i_22_n_0
+    SLICE_X2Y64          CARRY4 (Prop_carry4_CI_O[2])
+                                                      0.239    18.574 r  exp_helper/theYAdder/plusOp_carry_i_9__1/O[2]
+                         net (fo=33, routed)          0.538    19.112    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/O[2]
+    SLICE_X3Y63          LUT6 (Prop_lut6_I2_O)        0.301    19.413 f  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_12__0/O
+                         net (fo=3, routed)           0.757    20.170    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_12__0_n_0
+    SLICE_X5Y57          LUT6 (Prop_lut6_I2_O)        0.124    20.294 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_7__0/O
+                         net (fo=2, routed)           0.277    20.571    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_7__0_n_0
+    SLICE_X5Y57          LUT2 (Prop_lut2_I0_O)        0.124    20.695 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_1__1/O
+                         net (fo=25, routed)          0.546    21.241    exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_8__0_0
+    SLICE_X3Y59          LUT6 (Prop_lut6_I0_O)        0.124    21.365 r  exp_helper/MulInvLog2/bitheapFinalAdd_bh9/plusOp_carry_i_21/O
+                         net (fo=14, routed)          0.694    22.060    exp_helper/theYAdder/plusOp_carry_i_4_0
+    SLICE_X2Y60          LUT6 (Prop_lut6_I4_O)        0.124    22.184 r  exp_helper/theYAdder/plusOp_carry_i_12/O
+                         net (fo=3, routed)           0.864    23.048    exp_helper/theYAdder/plusOp_carry_i_35_0
+    SLICE_X1Y56          LUT6 (Prop_lut6_I5_O)        0.124    23.172 r  exp_helper/theYAdder/plusOp_carry_i_5__1/O
+                         net (fo=1, routed)           0.000    23.172    roundedExpSigOperandAdder/R_OBUF[0]_inst_i_1_1[0]
+    SLICE_X1Y56          CARRY4 (Prop_carry4_S[0]_CO[3])
+                                                      0.532    23.704 r  roundedExpSigOperandAdder/plusOp_carry/CO[3]
+                         net (fo=1, routed)           0.000    23.704    roundedExpSigOperandAdder/plusOp_carry_n_0
+    SLICE_X1Y57          CARRY4 (Prop_carry4_CI_CO[3])
+                                                      0.114    23.818 r  roundedExpSigOperandAdder/plusOp_carry__0/CO[3]
+                         net (fo=1, routed)           0.000    23.818    roundedExpSigOperandAdder/plusOp_carry__0_n_0
+    SLICE_X1Y58          CARRY4 (Prop_carry4_CI_O[3])
+                                                      0.313    24.131 r  roundedExpSigOperandAdder/plusOp_carry__1/O[3]
+                         net (fo=2, routed)           0.818    24.949    roundedExpSigOperandAdder/roundedExpSigRes[11]
+    SLICE_X3Y58          LUT6 (Prop_lut6_I5_O)        0.306    25.255 r  roundedExpSigOperandAdder/R_OBUF[14]_inst_i_9/O
+                         net (fo=1, routed)           0.413    25.668    roundedExpSigOperandAdder/R_OBUF[14]_inst_i_9_n_0
+    SLICE_X0Y58          LUT5 (Prop_lut5_I3_O)        0.124    25.792 r  roundedExpSigOperandAdder/R_OBUF[14]_inst_i_3/O
+                         net (fo=15, routed)          0.678    26.470    roundedExpSigOperandAdder/R_OBUF[14]_inst_i_3_n_0
+    SLICE_X0Y60          LUT5 (Prop_lut5_I1_O)        0.124    26.594 r  roundedExpSigOperandAdder/R_OBUF[12]_inst_i_1/O
+                         net (fo=1, routed)           1.671    28.265    R_OBUF[12]
+    T11                  OBUF (Prop_obuf_I_O)         2.654    30.919 r  R_OBUF[12]_inst/O
+                         net (fo=0)                   0.000    30.919    R[12]
+    T11                                                               r  R[12] (OUT)
+  -------------------------------------------------------------------    -------------------
+
+                         max delay                   30.000    30.000
+                         clock pessimism              0.000    30.000
+                         output delay                -0.000    30.000
+  -------------------------------------------------------------------
+                         required time                         30.000
+                         arrival time                         -30.919
+  -------------------------------------------------------------------
+                         slack                                 -0.919
