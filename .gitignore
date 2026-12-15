@@ -83,3 +83,6 @@ tags
 *.jou
 *.str
 .Xil/
+
+# Vivado environment verification regenerated outputs
+docs/environment_verification/vivado/generated/

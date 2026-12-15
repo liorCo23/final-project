@@ -92,6 +92,17 @@ report_power
 
 These commands describe the verification procedure rather than an official benchmarking methodology.
 
+A reusable Tcl script is available in
+[verify_environment.tcl](verify_environment.tcl).
+
+The script reconstructs the environment verification procedure
+using repository-relative paths and automatically exports the
+implementation reports and routed design checkpoint.
+
+Regenerated outputs are stored in a separate, Git-ignored
+`generated/` directory to preserve the original verification
+reports.
+
 ## 5. Observed Implementation Results
 
 ### Resource Utilization
