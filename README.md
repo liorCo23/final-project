@@ -388,7 +388,8 @@ numerical accuracy and hardware implementation cost.
 | GHDL | Initial VHDL functional verification |
 | GTKWave | Waveform inspection and debugging |
 | Cadence Xcelium | Mixed-language and accelerator-level simulation |
-| FPGA | Synthesis, implementation, timing and hardware evaluation |
+| AMD Vivado (verified local installation) | FPGA synthesis, implementation, timing analysis, resource utilization and power estimation |
+| FPGA | Hardware evaluation and experimental validation |
 | ASIC (optional) | Technology-specific synthesis and physical implementation |
 
 ### Evaluation Metrics
@@ -536,7 +537,29 @@ planned development methodology.
 - [x] Install and compile FloPoCo.
 - [x] Establish shared GitHub repository.
 - [x] Generate initial FP16 exponential core.
+- [x] Install and verify GNU Make on Lior's local workstation.
+- [x] Install Universal Ctags for RTL source-code navigation on Lior's local workstation.
+- [x] Verify Lior's local AMD Vivado 2024.2 installation using an example FP16 RTL design.
+- [x] Verify Vivado synthesis, placement, routing, timing analysis,
+      resource utilization and power estimation capabilities.
+- [x] Document Vivado development environment verification.
+- [ ] Confirm available simulation, synthesis and implementation tools on the Faculty of Engineering servers.
+- [ ] Establish a consistent hardware implementation and benchmarking workflow.
 - [ ] Complete detailed TR-PTQ architecture analysis.
+
+The local Vivado installation was successfully verified using the
+FloPoCo-generated FP16 exponential core as a test design.
+
+This experiment served exclusively as development environment
+verification and does not constitute formal research benchmarking.
+
+Detailed documentation, implementation reports and physical
+implementation screenshots are available in
+[Vivado Environment Verification](docs/environment_verification/vivado/README.md).
+
+The development workflow will also utilize the Faculty of
+Engineering's computing infrastructure, subject to confirmation
+of the available EDA tools and project requirements.
 
 ### FP16 Arithmetic Library
 
@@ -666,7 +689,8 @@ activities progress.
 
 ### Hardware Implementation
 
-- FPGA synthesis and implementation tools
+- AMD Vivado 2024.2 (verified on Lior's local workstation)
+- EDA synthesis and implementation tools available on the Faculty of Engineering servers (to be confirmed)
 - ASIC synthesis tools (optional)
 - Physical design tools (optional)
 
@@ -677,6 +701,8 @@ activities progress.
 - Ubuntu
 - Git
 - GitHub
+- GNU Make 4.4.1
+- Universal Ctags 6.2.1
 
 ---
 
@@ -762,6 +788,25 @@ EnICS Laboratory
 The project has completed its initial academic milestone and
 is progressing through arithmetic unit development, functional
 verification and architectural investigation.
+
+Development environment preparation is ongoing across local
+workstations and the Faculty of Engineering's computing infrastructure.
+
+Lior's local development environment has been extended through
+the installation of GNU Make and Universal Ctags, and the successful
+verification of AMD Vivado 2024.2 using an example FP16 RTL design.
+
+Vivado synthesis, placement, routing, timing analysis, resource
+utilization reporting, power estimation and physical implementation
+visualization capabilities have been successfully exercised.
+
+The local Vivado verification procedure is documented in
+[Vivado Environment Verification](docs/environment_verification/vivado/README.md)
+and is separate from formal research benchmarking.
+
+The simulation, synthesis and implementation tools available through
+the Faculty of Engineering's computing infrastructure, as well as
+the final hardware implementation workflow, remain to be confirmed.
 
 The research scope, implementation decisions, timeline and
 division of responsibilities may evolve according to project
