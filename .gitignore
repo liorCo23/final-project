@@ -86,3 +86,6 @@ tags
 
 # Vivado environment verification regenerated outputs
 docs/environment_verification/vivado/generated/
+
+# Windows downloaded-file metadata
+*:Zone.Identifier

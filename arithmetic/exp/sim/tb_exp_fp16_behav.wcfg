@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wave_config>
+   <wave_state>
+   </wave_state>
+   <db_ref_list>
+      <db_ref path="tb_exp_fp16_behav.wdb" id="1">
+         <top_modules>
+            <top_module name="glbl" />
+            <top_module name="tb_exp_fp16" />
+         </top_modules>
+      </db_ref>
+   </db_ref_list>
+   <zoom_setting>
+      <ZoomStartTime time="0.000 ns"></ZoomStartTime>
+      <ZoomEndTime time="135.301 ns"></ZoomEndTime>
+      <Cursor1Time time="30.000 ns"></Cursor1Time>
+   </zoom_setting>
+   <column_width_setting>
+      <NameColumnWidth column_width="111"></NameColumnWidth>
+      <ValueColumnWidth column_width="72"></ValueColumnWidth>
+   </column_width_setting>
+   <WVObjectSize size="39" />
+   <wvobject fp_name="/tb_exp_fp16/X" type="array">
+      <obj_property name="ElementShortName">X[15:0]</obj_property>
+      <obj_property name="ObjectShortName">X[15:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/R" type="array">
+      <obj_property name="ElementShortName">R[15:0]</obj_property>
+      <obj_property name="ObjectShortName">R[15:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_s" type="logic">
+      <obj_property name="ElementShortName">X_s</obj_property>
+      <obj_property name="ObjectShortName">X_s</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_e_tmp" type="array">
+      <obj_property name="ElementShortName">X_e_tmp[4:0]</obj_property>
+      <obj_property name="ObjectShortName">X_e_tmp[4:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_exp_is_not_zero" type="logic">
+      <obj_property name="ElementShortName">X_exp_is_not_zero</obj_property>
+      <obj_property name="ObjectShortName">X_exp_is_not_zero</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_f" type="array">
+      <obj_property name="ElementShortName">X_f[10:0]</obj_property>
+      <obj_property name="ObjectShortName">X_f[10:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_e" type="array">
+      <obj_property name="ElementShortName">X_e[4:0]</obj_property>
+      <obj_property name="ObjectShortName">X_e[4:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/shiftVal" type="array">
+      <obj_property name="ElementShortName">shiftVal[6:0]</obj_property>
+      <obj_property name="ObjectShortName">shiftVal[6:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/fixX0" type="array">
+      <obj_property name="ElementShortName">fixX0[28:0]</obj_property>
+      <obj_property name="ObjectShortName">fixX0[28:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/ufixX" type="array">
+      <obj_property name="ElementShortName">ufixX[18:0]</obj_property>
+      <obj_property name="ObjectShortName">ufixX[18:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/XSign" type="logic">
+      <obj_property name="ElementShortName">XSign</obj_property>
+      <obj_property name="ObjectShortName">XSign</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/K" type="array">
+      <obj_property name="ElementShortName">K[6:0]</obj_property>
+      <obj_property name="ObjectShortName">K[6:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/ufixX" type="array">
+      <obj_property name="ElementShortName">ufixX[18:0]</obj_property>
+      <obj_property name="ObjectShortName">ufixX[18:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/xMulIn" type="array">
+      <obj_property name="ElementShortName">xMulIn[7:0]</obj_property>
+      <obj_property name="ObjectShortName">xMulIn[7:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/absK" type="array">
+      <obj_property name="ElementShortName">absK[5:0]</obj_property>
+      <obj_property name="ObjectShortName">absK[5:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/absKLog2" type="array">
+      <obj_property name="ElementShortName">absKLog2[19:0]</obj_property>
+      <obj_property name="ObjectShortName">absKLog2[19:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/Y" type="array">
+      <obj_property name="ElementShortName">Y[13:0]</obj_property>
+      <obj_property name="ObjectShortName">Y[13:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/expY" type="array">
+      <obj_property name="ElementShortName">expY[14:0]</obj_property>
+      <obj_property name="ObjectShortName">expY[14:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/A" type="array">
+      <obj_property name="ElementShortName">A[9:0]</obj_property>
+      <obj_property name="ObjectShortName">A[9:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/Z" type="array">
+      <obj_property name="ElementShortName">Z[3:0]</obj_property>
+      <obj_property name="ObjectShortName">Z[3:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/expA" type="array">
+      <obj_property name="ElementShortName">expA[14:0]</obj_property>
+      <obj_property name="ObjectShortName">expA[14:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/expZm1_p" type="array">
+      <obj_property name="ElementShortName">expZm1_p[3:0]</obj_property>
+      <obj_property name="ObjectShortName">expZm1_p[3:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/expA_T" type="array">
+      <obj_property name="ElementShortName">expA_T[4:0]</obj_property>
+      <obj_property name="ObjectShortName">expA_T[4:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/expArounded0" type="array">
+      <obj_property name="ElementShortName">expArounded0[4:0]</obj_property>
+      <obj_property name="ObjectShortName">expArounded0[4:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/exp_helper/lowerProduct" type="array">
+      <obj_property name="ElementShortName">lowerProduct[5:0]</obj_property>
+      <obj_property name="ObjectShortName">lowerProduct[5:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/R" type="array">
+      <obj_property name="ElementShortName">R[15:0]</obj_property>
+      <obj_property name="ObjectShortName">R[15:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/needNoNorm" type="logic">
+      <obj_property name="ElementShortName">needNoNorm</obj_property>
+      <obj_property name="ObjectShortName">needNoNorm</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/preRoundBiasSig" type="array">
+      <obj_property name="ElementShortName">preRoundBiasSig[16:0]</obj_property>
+      <obj_property name="ObjectShortName">preRoundBiasSig[16:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/roundBit" type="logic">
+      <obj_property name="ElementShortName">roundBit</obj_property>
+      <obj_property name="ObjectShortName">roundBit</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/roundedExpSig" type="array">
+      <obj_property name="ElementShortName">roundedExpSig[16:0]</obj_property>
+      <obj_property name="ObjectShortName">roundedExpSig[16:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_nan" type="logic">
+      <obj_property name="ElementShortName">X_nan</obj_property>
+      <obj_property name="ObjectShortName">X_nan</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/X_inf" type="logic">
+      <obj_property name="ElementShortName">X_inf</obj_property>
+      <obj_property name="ObjectShortName">X_inf</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/expY_norm" type="array">
+      <obj_property name="ElementShortName">expY_norm[14:0]</obj_property>
+      <obj_property name="ObjectShortName">expY_norm[14:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/notSubnormal" type="logic">
+      <obj_property name="ElementShortName">notSubnormal</obj_property>
+      <obj_property name="ObjectShortName">notSubnormal</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/shiftSubnormalAmount" type="array">
+      <obj_property name="ElementShortName">shiftSubnormalAmount[3:0]</obj_property>
+      <obj_property name="ObjectShortName">shiftSubnormalAmount[3:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/roundNormAddend" type="array">
+      <obj_property name="ElementShortName">roundNormAddend[16:0]</obj_property>
+      <obj_property name="ObjectShortName">roundNormAddend[16:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/roundedExpSigRes" type="array">
+      <obj_property name="ElementShortName">roundedExpSigRes[16:0]</obj_property>
+      <obj_property name="ObjectShortName">roundedExpSigRes[16:0]</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/ofl" type="logic">
+      <obj_property name="ElementShortName">ofl</obj_property>
+      <obj_property name="ObjectShortName">ofl</obj_property>
+   </wvobject>
+   <wvobject fp_name="/tb_exp_fp16/DUT/ufl" type="logic">
+      <obj_property name="ElementShortName">ufl</obj_property>
+      <obj_property name="ObjectShortName">ufl</obj_property>
+   </wvobject>
+</wave_config>
