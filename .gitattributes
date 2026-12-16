@@ -1,2 +1,16 @@
-# Include executable Tcl verification scripts in language statistics
-docs/environment_verification/vivado/*.tcl linguist-documentation=false linguist-detectable=true linguist-language=Tcl
+# ==================================================
+# GitHub Linguist language detection
+# ==================================================
+
+# VHDL
+*.vhd  linguist-detectable=true linguist-language=VHDL
+*.vhdl linguist-detectable=true linguist-language=VHDL
+
+# Tcl
+*.tcl linguist-documentation=false linguist-detectable=true linguist-language=Tcl
+
+# Python
+*.py linguist-documentation=false linguist-detectable=true linguist-language=Python
+
+# Shell
+*.sh linguist-documentation=false linguist-detectable=true linguist-language=Shell
