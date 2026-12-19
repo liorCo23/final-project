@@ -81,6 +81,23 @@ EXPECTED_OUTPUTS=$((EXPECTED_VECTORS * LANES))
 
 
 # ----------------------------------------------------------------------
+# Default verification policy
+# ----------------------------------------------------------------------
+
+# Strict verification is the default policy.
+#
+# Supported verification modes:
+#
+#   strict     - Require baseline equivalence and zero strict
+#                numerical mismatches.
+#
+#   regression - Require baseline equivalence while preserving
+#                and reporting any existing numerical mismatches.
+
+VERIFICATION_MODE="strict"
+
+
+# ----------------------------------------------------------------------
 # Error handling and validation functions
 # ----------------------------------------------------------------------
 
@@ -92,6 +109,611 @@ fail() {
     echo "ERROR: $message" >&2
 
     exit 2
+}
+
+
+# ----------------------------------------------------------------------
+# Display runner command-line usage
+# ----------------------------------------------------------------------
+
+print_usage() {
+
+    cat <<'USAGE'
+
+EXP FP16 - Automated XSim Verification
+
+Usage:
+
+    run_xsim.sh [--mode MODE]
+    run_xsim.sh --help
+
+Verification modes:
+
+    strict
+        Require successful infrastructure execution,
+        bit-exact GHDL baseline equivalence and zero
+        strict numerical mismatches.
+
+    regression
+        Require successful infrastructure execution
+        and bit-exact GHDL baseline equivalence.
+
+        Strict numerical mismatches are preserved
+        and reported but do not independently cause
+        regression verification failure.
+
+Default mode:
+
+    strict
+
+Exit codes:
+
+    0   Selected verification policy satisfied
+    1   Verification policy not satisfied
+    2   Infrastructure or configuration failure
+
+Examples:
+
+    ./run_xsim.sh
+
+    ./run_xsim.sh --mode strict
+
+    ./run_xsim.sh --mode regression
+
+USAGE
+}
+
+
+# ----------------------------------------------------------------------
+# Parse runner command-line arguments
+# ----------------------------------------------------------------------
+
+parse_arguments() {
+
+    # Track whether a verification mode has already
+    # been explicitly supplied.
+    local mode_supplied=0
+
+
+    # ------------------------------------------------------------------
+    # Process command-line arguments
+    # ------------------------------------------------------------------
+
+    while (( $# > 0 )); do
+
+        case "$1" in
+
+            --mode)
+
+                # Require a mode value following --mode.
+                if (( $# < 2 )); then
+
+                    fail "Missing verification mode after --mode"
+
+                fi
+
+
+                # Reject ambiguous repeated mode selections.
+                if (( mode_supplied != 0 )); then
+
+                    fail "Verification mode specified more than once"
+
+                fi
+
+
+                # Validate the selected verification mode.
+                case "$2" in
+
+                    strict|regression)
+
+                        VERIFICATION_MODE="$2"
+
+                        ;;
+
+                    *)
+
+                        fail "Unsupported verification mode: $2"
+
+                        ;;
+
+                esac
+
+
+                # Record explicit mode selection.
+                mode_supplied=1
+
+
+                # Consume both the option and its value.
+                shift 2
+
+                ;;
+
+
+            --help|-h)
+
+                # Display usage without executing
+                # the verification infrastructure.
+                print_usage
+
+                exit 0
+
+                ;;
+
+
+            *)
+
+                fail "Unknown command-line argument: $1"
+
+                ;;
+
+        esac
+
+    done
+}
+
+
+# ----------------------------------------------------------------------
+# Initialize experiment execution metadata
+# ----------------------------------------------------------------------
+
+initialize_experiment_metadata() {
+
+    # Record the experiment start time in UTC.
+    #
+    # UTC provides an unambiguous timestamp that can be
+    # compared across different execution environments.
+    RUN_START_TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+        || fail "Unable to determine experiment start timestamp"
+
+
+    # ------------------------------------------------------------------
+    # Record the start time for duration calculation
+    # ------------------------------------------------------------------
+
+    # SECONDS is a built-in Bash variable that measures
+    # elapsed whole seconds.
+    RUN_START_SECONDS="$SECONDS"
+
+
+    # ------------------------------------------------------------------
+    # Display initialized experiment metadata
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Experiment start timestamp: $RUN_START_TIMESTAMP"
+}
+
+
+# ----------------------------------------------------------------------
+# Collect repository and execution environment metadata
+# ----------------------------------------------------------------------
+
+collect_repository_metadata() {
+
+    echo
+    echo "================================================"
+    echo "Experiment Repository Metadata"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Identify the Git repository root
+    # ------------------------------------------------------------------
+
+    REPOSITORY_ROOT="$(
+        git -C "$EXP_DIR" rev-parse --show-toplevel
+    )" || fail "Unable to identify Git repository root"
+
+
+    # ------------------------------------------------------------------
+    # Record the current Git commit
+    # ------------------------------------------------------------------
+
+    GIT_COMMIT="$(
+        git -C "$REPOSITORY_ROOT" rev-parse HEAD
+    )" || fail "Unable to determine Git commit"
+
+
+    # ------------------------------------------------------------------
+    # Record the current Git branch
+    # ------------------------------------------------------------------
+
+    GIT_BRANCH="$(
+        git -C "$REPOSITORY_ROOT" rev-parse --abbrev-ref HEAD
+    )" || fail "Unable to determine Git branch"
+
+
+    # ------------------------------------------------------------------
+    # Determine whether the working tree contains modifications
+    # ------------------------------------------------------------------
+
+    local working_tree_status
+
+    working_tree_status="$(
+        git -C "$REPOSITORY_ROOT" status \
+            --porcelain \
+            --untracked-files=normal
+    )" || fail "Unable to determine Git working-tree status"
+
+    if [[ -z "$working_tree_status" ]]; then
+
+        GIT_WORKTREE_STATUS="CLEAN"
+
+    else
+
+        GIT_WORKTREE_STATUS="DIRTY"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Record execution environment versions
+    # ------------------------------------------------------------------
+
+    PYTHON_VERSION="$(
+        python3 --version 2>&1
+    )" || fail "Unable to determine Python version"
+
+    BASH_RUNTIME_VERSION="$BASH_VERSION"
+
+
+    # ------------------------------------------------------------------
+    # Display collected repository metadata
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Repository root:   $REPOSITORY_ROOT"
+    echo "Git commit:        $GIT_COMMIT"
+    echo "Git branch:        $GIT_BRANCH"
+    echo "Git working tree:  $GIT_WORKTREE_STATUS"
+    echo "Python version:    $PYTHON_VERSION"
+    echo "Bash version:      $BASH_RUNTIME_VERSION"
+
+    echo
+    echo "================================================"
+    echo "PASS: Repository metadata collected"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Collect simulated HDL source fingerprints
+# ----------------------------------------------------------------------
+
+collect_source_fingerprints() {
+
+    echo
+    echo "================================================"
+    echo "Experiment Source Fingerprints"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define the exact HDL sources supplied to Vivado
+    # ------------------------------------------------------------------
+
+    local source_files=(
+        "exp_fp16.vhdl"
+        "exp_fp16x8.sv"
+        "tb_exp_fp16.sv"
+        "tb_exp_fp16x8.sv"
+        "tb_exp_fp16x8_vectors.sv"
+    )
+
+
+    # ------------------------------------------------------------------
+    # Initialize source fingerprint storage
+    # ------------------------------------------------------------------
+
+    declare -gA SOURCE_SHA256=()
+
+    local source_name
+
+    local source_path
+
+    local source_hash
+
+
+    # ------------------------------------------------------------------
+    # Calculate the fingerprint of each simulated source
+    # ------------------------------------------------------------------
+
+    for source_name in "${source_files[@]}"; do
+
+        source_path="$WORKSPACE_DIR/$source_name"
+
+        require_file "$source_path"
+
+        source_hash="$(
+            sha256sum -- "$source_path"
+        )" || fail "Unable to fingerprint source: $source_name"
+
+
+        # Extract the SHA-256 digest from the command output.
+        source_hash="${source_hash%% *}"
+
+
+        # Validate the SHA-256 representation.
+        if [[ ! "$source_hash" =~ ^[0-9a-f]{64}$ ]]; then
+
+            fail "Invalid SHA-256 fingerprint: $source_name"
+
+        fi
+
+
+        # Associate the source filename with its fingerprint.
+        SOURCE_SHA256["$source_name"]="$source_hash"
+
+        echo "$source_name: $source_hash"
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Validate fingerprint collection completeness
+    # ------------------------------------------------------------------
+
+    if (( ${#SOURCE_SHA256[@]} != ${#source_files[@]} )); then
+
+        fail "Incomplete HDL source fingerprint collection"
+
+    fi
+
+    echo
+    echo "Fingerprinted HDL sources: ${#SOURCE_SHA256[@]}"
+
+    echo
+    echo "================================================"
+    echo "PASS: HDL source fingerprints collected"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Collect verification baseline fingerprints
+# ----------------------------------------------------------------------
+
+collect_baseline_fingerprints() {
+
+    echo
+    echo "================================================"
+    echo "Verification Baseline Fingerprints"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate original GHDL baseline artifacts
+    # ------------------------------------------------------------------
+
+    require_file "$BASELINE_DIR/vectors.txt"
+
+    require_file "$BASELINE_DIR/actual.txt"
+
+
+    # ------------------------------------------------------------------
+    # Calculate baseline stimulus fingerprint
+    # ------------------------------------------------------------------
+
+    BASELINE_VECTOR_SHA256="$(
+        sha256sum -- "$BASELINE_DIR/vectors.txt"
+    )" || fail "Unable to fingerprint baseline vectors"
+
+    BASELINE_VECTOR_SHA256="${BASELINE_VECTOR_SHA256%% *}"
+
+
+    # ------------------------------------------------------------------
+    # Calculate baseline hardware output fingerprint
+    # ------------------------------------------------------------------
+
+    BASELINE_ACTUAL_SHA256="$(
+        sha256sum -- "$BASELINE_DIR/actual.txt"
+    )" || fail "Unable to fingerprint baseline hardware outputs"
+
+    BASELINE_ACTUAL_SHA256="${BASELINE_ACTUAL_SHA256%% *}"
+
+
+    # ------------------------------------------------------------------
+    # Validate fingerprint representations
+    # ------------------------------------------------------------------
+
+    if [[ ! "$BASELINE_VECTOR_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+
+        fail "Invalid baseline vector fingerprint"
+
+    fi
+
+    if [[ ! "$BASELINE_ACTUAL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+
+        fail "Invalid baseline hardware output fingerprint"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display baseline fingerprints
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Baseline vectors SHA-256: $BASELINE_VECTOR_SHA256"
+    echo "Baseline outputs SHA-256: $BASELINE_ACTUAL_SHA256"
+
+    echo
+    echo "================================================"
+    echo "PASS: Baseline fingerprints collected"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Collect Vivado simulator metadata
+# ----------------------------------------------------------------------
+
+collect_simulator_metadata() {
+
+    echo
+    echo "================================================"
+    echo "Experiment Simulator Metadata"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Identify the existing elaboration log
+    # ------------------------------------------------------------------
+
+    local elaboration_log="$WORKSPACE_LOG_DIR/xelab_tb_exp_fp16.log"
+
+    require_file "$elaboration_log"
+
+
+    # ------------------------------------------------------------------
+    # Extract the actual Vivado simulator version
+    # ------------------------------------------------------------------
+
+    VIVADO_SIMULATOR_VERSION="$(
+        python3 - "$elaboration_log" <<'PYTHON'
+
+import sys
+import re
+from pathlib import Path
+
+log_path = Path(sys.argv[1])
+
+try:
+
+    lines = log_path.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+    versions = []
+
+    for line in lines:
+
+        match = re.fullmatch(
+            r"Vivado Simulator v([0-9]+(?:\.[0-9]+)+)",
+            line.strip()
+        )
+
+        if match is not None:
+
+            versions.append(match.group(1))
+
+    if len(versions) != 1:
+
+        raise ValueError(
+            "Expected exactly one Vivado simulator version"
+        )
+
+    print(versions[0])
+
+except (OSError, ValueError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+    )" || fail "Unable to collect Vivado simulator version"
+
+
+    # ------------------------------------------------------------------
+    # Display simulator metadata
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Vivado simulator version: $VIVADO_SIMULATOR_VERSION"
+    echo "Vivado binary directory:  $VIVADO_BIN"
+
+    echo
+    echo "================================================"
+    echo "PASS: Simulator metadata collected"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Collect verification software fingerprints
+# ----------------------------------------------------------------------
+
+collect_verification_fingerprints() {
+
+    echo
+    echo "================================================"
+    echo "Verification Software Fingerprints"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define verification software files
+    # ------------------------------------------------------------------
+
+    local verification_files=(
+        "run_xsim.sh"
+        "vectors.py"
+        "analyze.py"
+        "compare_outputs.py"
+    )
+
+
+    # ------------------------------------------------------------------
+    # Initialize fingerprint storage
+    # ------------------------------------------------------------------
+
+    declare -gA VERIFICATION_SHA256=()
+
+    local file_name
+
+    local file_path
+
+    local file_hash
+
+
+    # ------------------------------------------------------------------
+    # Calculate verification software fingerprints
+    # ------------------------------------------------------------------
+
+    for file_name in "${verification_files[@]}"; do
+
+        file_path="$VERIFY_DIR/$file_name"
+
+        require_file "$file_path"
+
+        file_hash="$(
+            sha256sum -- "$file_path"
+        )" || fail "Unable to fingerprint verification file: $file_name"
+
+        file_hash="${file_hash%% *}"
+
+        if [[ ! "$file_hash" =~ ^[0-9a-f]{64}$ ]]; then
+
+            fail "Invalid verification software fingerprint: $file_name"
+
+        fi
+
+        VERIFICATION_SHA256["$file_name"]="$file_hash"
+
+        echo "$file_name: $file_hash"
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Validate fingerprint completeness
+    # ------------------------------------------------------------------
+
+    if (( ${#VERIFICATION_SHA256[@]} != ${#verification_files[@]} )); then
+
+        fail "Incomplete verification software fingerprint collection"
+
+    fi
+
+    echo
+    echo "Fingerprinted verification files: ${#VERIFICATION_SHA256[@]}"
+
+    echo
+    echo "================================================"
+    echo "PASS: Verification software fingerprints collected"
+    echo "================================================"
 }
 
 
@@ -163,6 +785,10 @@ validate_environment() {
         "mkdir"
         "realpath"
         "cp"
+        "grep"
+        "cat"
+        "git"
+        "date"
     )
 
     local command_name
@@ -995,90 +1621,4497 @@ compile_sources() {
 
 
 # ----------------------------------------------------------------------
-# Temporary configuration report
+# Individual testbench elaboration
 # ----------------------------------------------------------------------
 
-echo "================================================"
-echo "EXP FP16 - XSim Verification Configuration"
-echo "================================================"
+elaborate_testbench() {
 
-echo "Verification directory: $VERIFY_DIR"
-echo "EXP directory:          $EXP_DIR"
-echo "RTL directory:          $RTL_DIR"
-echo "Testbench directory:    $TB_DIR"
-echo "Baseline directory:     $BASELINE_DIR"
-echo "Build directory:        $BUILD_DIR"
-echo "Log directory:          $LOG_DIR"
-echo "Vivado binary path:     $VIVADO_BIN"
-echo "Workspace root:         $WORKSPACE_ROOT"
+    # Obtain the name of the compiled testbench module.
+    local testbench_name="$1"
 
-echo "------------------------------------------------"
+    # Construct the corresponding simulation snapshot name.
+    local snapshot_name="${testbench_name}_sim"
 
-echo "Hardware lanes:         $LANES"
-echo "Expected vectors:       $EXPECTED_VECTORS"
-echo "Expected outputs:       $EXPECTED_OUTPUTS"
+    # Construct a dedicated elaboration log filename.
+    local log_name="xelab_${testbench_name}.log"
 
-echo "================================================"
+    # Define the expected snapshot directory.
+    local snapshot_dir="$WORKSPACE_DIR/xsim.dir/$snapshot_name"
+
+
+    # ------------------------------------------------------------------
+    # Prevent reuse of an existing simulation snapshot
+    # ------------------------------------------------------------------
+
+    # Every verification run must elaborate its own snapshots.
+    # Reject unexpected existing snapshots to prevent stale artifacts
+    # from affecting the current verification run.
+    if [[ -e "$snapshot_dir" ]]; then
+
+        fail "Simulation snapshot already exists: $snapshot_name"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display elaboration information
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Elaborating testbench: $testbench_name"
+    echo "Simulation snapshot:  $snapshot_name"
+
+
+    # ------------------------------------------------------------------
+    # Execute the Vivado elaboration tool
+    # ------------------------------------------------------------------
+
+    # Reuse the existing Vivado execution function to provide:
+    #
+    #   - Windows interoperability
+    #   - Correct simulation working directory
+    #   - Persistent logging
+    #   - Execution failure propagation
+    #
+    run_vivado_tool \
+        xelab.bat \
+        "$log_name" \
+        "work.$testbench_name" \
+        -s \
+        "$snapshot_name" \
+        --debug \
+        typical
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated simulation snapshot
+    # ------------------------------------------------------------------
+
+    # Successful tool execution must be accompanied by the
+    # expected simulation snapshot directory.
+    if [[ ! -d "$snapshot_dir" ]]; then
+
+        fail "Simulation snapshot was not generated: $snapshot_name"
+
+    fi
+
+    echo "PASS: Simulation snapshot found: $snapshot_name"
+
+
+    # ------------------------------------------------------------------
+    # Display elaboration result
+    # ------------------------------------------------------------------
+
+    echo "PASS: Testbench elaborated: $testbench_name"
+}
 
 
 # ----------------------------------------------------------------------
-# Execute environment validation
+# Elaborate all EXP verification testbenches
 # ----------------------------------------------------------------------
 
-validate_environment
+elaborate_testbenches() {
+
+    echo
+    echo "================================================"
+    echo "Testbench Elaboration"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define the testbench elaboration order
+    # ------------------------------------------------------------------
+
+    local testbenches=(
+        "tb_exp_fp16"
+        "tb_exp_fp16x8"
+        "tb_exp_fp16x8_vectors"
+    )
+
+
+    # ------------------------------------------------------------------
+    # Initialize elaboration progress counters
+    # ------------------------------------------------------------------
+
+    local total_testbenches="${#testbenches[@]}"
+    local completed_testbenches=0
+
+    local testbench_name
+    local current_stage
+
+
+    # ------------------------------------------------------------------
+    # Elaborate each testbench independently
+    # ------------------------------------------------------------------
+
+    for testbench_name in "${testbenches[@]}"; do
+
+        # Calculate the current elaboration stage.
+        current_stage=$((completed_testbenches + 1))
+
+        echo
+        echo "[$current_stage/$total_testbenches] Elaborating $testbench_name"
+
+        # Generate and validate the simulation snapshot.
+        elaborate_testbench "$testbench_name"
+
+        # Increment the counter only after successful elaboration.
+        completed_testbenches=$((completed_testbenches + 1))
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Display elaboration summary
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Successfully elaborated testbenches: $completed_testbenches"
+    echo "Expected testbenches:                $total_testbenches"
+
+    echo
+    echo "================================================"
+    echo "PASS: Testbench elaboration completed"
+    echo "================================================"
+}
 
 
 # ----------------------------------------------------------------------
-# Prepare isolated simulation workspace
+# Individual testbench simulation
 # ----------------------------------------------------------------------
 
-prepare_workspace
+simulate_testbench() {
+
+    # Obtain the name of the testbench to simulate.
+    local testbench_name="$1"
+
+    # Construct the previously generated simulation snapshot name.
+    local snapshot_name="${testbench_name}_sim"
+
+    # Construct the expected simulation snapshot directory.
+    local snapshot_dir="$WORKSPACE_DIR/xsim.dir/$snapshot_name"
+
+    # Construct a dedicated simulation log filename.
+    local log_name="xsim_${testbench_name}.log"
+
+    # Construct the full simulation log path.
+    local log_path="$WORKSPACE_LOG_DIR/$log_name"
+
+
+    # ------------------------------------------------------------------
+    # Validate the simulation snapshot
+    # ------------------------------------------------------------------
+
+    # Simulation requires a previously elaborated snapshot.
+    if [[ ! -d "$snapshot_dir" ]]; then
+
+        fail "Simulation snapshot not found: $snapshot_name"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Prevent reuse of an existing simulation log
+    # ------------------------------------------------------------------
+
+    if [[ -e "$log_path" ]]; then
+
+        fail "Simulation log already exists: $log_path"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display simulation configuration
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Simulating testbench: $testbench_name"
+    echo "Simulation snapshot:  $snapshot_name"
+
+
+    # ------------------------------------------------------------------
+    # Execute the Vivado simulator
+    # ------------------------------------------------------------------
+
+    # Reuse the common Vivado execution function.
+    #
+    # The -runall argument executes the simulation until
+    # termination or until no further simulation events remain.
+    run_vivado_tool \
+        xsim.bat \
+        "$log_name" \
+        "$snapshot_name" \
+        -runall
+
+
+    # ------------------------------------------------------------------
+    # Report simulator process completion
+    # ------------------------------------------------------------------
+
+    # IMPORTANT:
+    # Successful XSim process execution does not necessarily
+    # indicate successful testbench verification.
+    #
+    # Testbench logs must be inspected independently.
+    echo
+    echo "PASS: Simulator process completed: $testbench_name"
+}
 
 
 # ----------------------------------------------------------------------
-# Prepare RTL and testbench sources
+# Smoke-test simulation log validation
 # ----------------------------------------------------------------------
 
-prepare_sources
+validate_smoke_test() {
+
+    # Obtain the testbench name.
+    local testbench_name="$1"
+
+    # Obtain the expected successful completion marker.
+    local expected_marker="$2"
+
+    # Construct the corresponding simulation log path.
+    local log_path="$WORKSPACE_LOG_DIR/xsim_${testbench_name}.log"
+
+
+    # ------------------------------------------------------------------
+    # Validate the simulation log artifact
+    # ------------------------------------------------------------------
+
+    require_file "$log_path"
+
+
+    # ------------------------------------------------------------------
+    # Display verification configuration
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Validating smoke test: $testbench_name"
+    echo "Expected marker:       $expected_marker"
+
+
+    # ------------------------------------------------------------------
+    # Search for simulation error diagnostics
+    # ------------------------------------------------------------------
+
+    # Match diagnostic lines beginning with Error or Fatal.
+    # Matching is case-insensitive.
+    #
+    # grep exit codes:
+    #   0 - Matching diagnostic found
+    #   1 - No matching diagnostic found
+    #   2 - Search execution error
+    local grep_status=0
+
+    grep -inE \
+        '^[[:space:]]*(fatal|error):' \
+        "$log_path" || grep_status=$?
+
+    case "$grep_status" in
+
+        0)
+
+            fail "Error or fatal diagnostic found in $testbench_name"
+
+            ;;
+
+        1)
+
+            echo "PASS: No error or fatal diagnostics detected"
+
+            ;;
+
+        *)
+
+            fail "Unable to inspect simulation log: $log_path"
+
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Verify the expected successful completion marker
+    # ------------------------------------------------------------------
+
+    grep_status=0
+
+    grep -Fq -- "$expected_marker" "$log_path" \
+        || grep_status=$?
+
+    case "$grep_status" in
+
+        0)
+
+            echo "PASS: Expected completion marker found"
+
+            ;;
+
+        1)
+
+            fail "Expected completion marker missing: $testbench_name"
+
+            ;;
+
+        *)
+
+            fail "Unable to search simulation completion marker"
+
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Display smoke-test verification result
+    # ------------------------------------------------------------------
+
+    echo "PASS: Smoke-test verification completed: $testbench_name"
+}
 
 
 # ----------------------------------------------------------------------
-# Validate Windows interoperability
+# Execute scalar and parallel EXP smoke tests
 # ----------------------------------------------------------------------
 
-validate_windows_interoperability
+run_smoke_tests() {
+
+    echo
+    echo "================================================"
+    echo "EXP Smoke-Test Verification"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Stage 1: Scalar exponential verification
+    # ------------------------------------------------------------------
+
+    echo
+    echo "[1/2] Executing scalar EXP smoke test"
+
+    simulate_testbench \
+        "tb_exp_fp16"
+
+    validate_smoke_test \
+        "tb_exp_fp16" \
+        "All extended EXP tests completed!"
+
+
+    # ------------------------------------------------------------------
+    # Stage 2: Parallel exponential verification
+    # ------------------------------------------------------------------
+
+    echo
+    echo "[2/2] Executing parallel EXP smoke test"
+
+    simulate_testbench \
+        "tb_exp_fp16x8"
+
+    validate_smoke_test \
+        "tb_exp_fp16x8" \
+        "All 8 parallel EXP tests passed!"
+
+
+    # ------------------------------------------------------------------
+    # Display smoke-test summary
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Successfully verified smoke tests: 2"
+    echo "Expected smoke tests:              2"
+
+    echo
+    echo "================================================"
+    echo "PASS: All EXP smoke tests completed"
+    echo "================================================"
+}
 
 
 # ----------------------------------------------------------------------
-# Generate numerical reference vectors
+# Exhaustive FP16 exponential simulation
 # ----------------------------------------------------------------------
 
-generate_vectors
+run_exhaustive_simulation() {
+
+    echo
+    echo "================================================"
+    echo "EXP Exhaustive Numerical Simulation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define the exhaustive verification artifacts
+    # ------------------------------------------------------------------
+
+    # Name of the exhaustive numerical verification testbench.
+    local testbench_name="tb_exp_fp16x8_vectors"
+
+    # Hardware output file generated by the testbench.
+    ACTUAL_FILE="$WORKSPACE_DIR/actual.txt"
+
+    # Persistent simulation log generated by our runner.
+    EXHAUSTIVE_LOG_FILE="$WORKSPACE_LOG_DIR/xsim_${testbench_name}.log"
+
+
+    # ------------------------------------------------------------------
+    # Validate the required input stimulus
+    # ------------------------------------------------------------------
+
+    require_file "$VECTOR_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Prevent reuse of stale hardware output data
+    # ------------------------------------------------------------------
+
+    # The output file must be generated exclusively by the current
+    # exhaustive simulation.
+    if [[ -e "$ACTUAL_FILE" ]]; then
+
+        fail "Hardware output file already exists: $ACTUAL_FILE"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display exhaustive simulation configuration
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Testbench:           $testbench_name"
+    echo "Hardware lanes:      $LANES"
+    echo "Expected vectors:    $EXPECTED_VECTORS"
+    echo "Expected outputs:    $EXPECTED_OUTPUTS"
+    echo "Reference vectors:   $VECTOR_FILE"
+    echo "Hardware outputs:    $ACTUAL_FILE"
+    echo "Simulation log:      $EXHAUSTIVE_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Execute the exhaustive numerical simulation
+    # ------------------------------------------------------------------
+
+    # Reuse the common simulation execution infrastructure.
+    #
+    # IMPORTANT:
+    # Successful simulator process execution does not imply
+    # successful strict numerical verification.
+    simulate_testbench "$testbench_name"
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated simulation artifacts
+    # ------------------------------------------------------------------
+
+    require_file "$ACTUAL_FILE"
+
+    require_file "$EXHAUSTIVE_LOG_FILE"
+
+    # Reject an empty hardware output file.
+    if [[ ! -s "$ACTUAL_FILE" ]]; then
+
+        fail "Generated hardware output file is empty"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Report simulation execution results
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Generated hardware outputs: $ACTUAL_FILE"
+    echo "Generated simulation log:   $EXHAUSTIVE_LOG_FILE"
+
+    echo
+    echo "================================================"
+    echo "Exhaustive simulation artifacts generated"
+    echo "Numerical verification result: PENDING"
+    echo "================================================"
+}
 
 
 # ----------------------------------------------------------------------
-# Verify stimulus equivalence against the GHDL baseline
+# Hardware output structural validation
 # ----------------------------------------------------------------------
 
-validate_stimulus_equivalence
+validate_hardware_output_structure() {
+
+    echo
+    echo "================================================"
+    echo "Hardware Output Structural Validation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated hardware output artifact
+    # ------------------------------------------------------------------
+
+    require_file "$ACTUAL_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Execute the existing Python structural validator
+    # ------------------------------------------------------------------
+
+    # Reuse the functions implemented and tested in
+    # compare_outputs.py.
+    #
+    # Unlike vectors.txt, actual.txt contains only one
+    # hexadecimal output encoding per hardware lane.
+    python3 - "$VERIFY_DIR" "$ACTUAL_FILE" \
+        "$EXPECTED_VECTORS" "$LANES" <<'PYTHON' \
+        || fail "Hardware output structural validation failed"
+
+import sys
+from pathlib import Path
+
+# Extract the arguments supplied by the Bash runner.
+verify_dir = sys.argv[1]
+actual_file = Path(sys.argv[2])
+expected_vectors = int(sys.argv[3])
+lanes = int(sys.argv[4])
+
+# Make the existing verification module available.
+sys.path.insert(0, verify_dir)
+
+from compare_outputs import (
+    read_output_file,
+    validate_output_file
+)
+
+try:
+
+    # Read and normalize the generated hardware outputs.
+    actual_outputs = read_output_file(actual_file)
+
+    # Validate the complete hardware output structure.
+    validate_output_file(
+        actual_file,
+        actual_outputs,
+        lanes,
+        expected_vectors
+    )
+
+except (OSError, ValueError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+    sys.exit(2)
+
+# Display the successfully validated dataset dimensions.
+print(f"Validated output vectors: {len(actual_outputs)}")
+print(f"Hardware lanes/vector:    {lanes}")
+print(f"Total hardware outputs:   {len(actual_outputs) * lanes}")
+
+PYTHON
+
+
+    # ------------------------------------------------------------------
+    # Display structural verification result
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "PASS: Hardware output structure validated"
+    echo "================================================"
+}
 
 
 # ----------------------------------------------------------------------
-# Validate the generated reference vector structure
+# Extract a numerical value from a simulation summary
 # ----------------------------------------------------------------------
 
-validate_vector_structure
+extract_summary_value() {
+
+    # Obtain the simulation log path.
+    local log_path="$1"
+
+    # Obtain the summary field name.
+    local field_name="$2"
+
+    # Store the extracted summary value.
+    local field_value
+
+
+    # ------------------------------------------------------------------
+    # Extract and validate the requested numerical field
+    # ------------------------------------------------------------------
+
+    field_value="$(
+        python3 - "$log_path" "$field_name" <<'PYTHON'
+
+import sys
+from pathlib import Path
+
+# Extract the arguments supplied by Bash.
+log_path = Path(sys.argv[1])
+field_name = sys.argv[2]
+
+try:
+
+    # Read the complete simulation log.
+    lines = log_path.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+    # Store all occurrences of the requested summary field.
+    values = []
+
+    # Search the simulation log line by line.
+    for line in lines:
+
+        normalized_line = line.strip()
+
+        # Match the requested field at the beginning of the line.
+        if normalized_line.startswith(field_name + ":"):
+
+            # Extract the text following the first colon.
+            value = normalized_line.split(":", 1)[1].strip()
+
+            # Require a nonnegative decimal integer.
+            if not value.isascii() or not value.isdecimal():
+
+                raise ValueError(
+                    f"Invalid numerical value for {field_name}: {value}"
+                )
+
+            values.append(int(value))
+
+    # Require exactly one occurrence of the requested field.
+    if len(values) != 1:
+
+        raise ValueError(
+            f"Expected exactly one occurrence of {field_name}, "
+            f"found {len(values)}"
+        )
+
+    # Return the extracted value through standard output.
+    print(values[0])
+
+except (OSError, ValueError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+    )" || fail "Unable to extract summary field: $field_name"
+
+
+    # ------------------------------------------------------------------
+    # Return the extracted numerical value
+    # ------------------------------------------------------------------
+
+    printf '%s\n' "$field_value"
+}
 
 
 # ----------------------------------------------------------------------
-# Prepare simulation logging
+# Exhaustive numerical simulation summary validation
 # ----------------------------------------------------------------------
 
-prepare_logging
+validate_exhaustive_summary() {
+
+    echo
+    echo "================================================"
+    echo "Exhaustive Numerical Summary Validation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate the simulation log artifact
+    # ------------------------------------------------------------------
+
+    require_file "$EXHAUSTIVE_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Verify the numerical summary heading
+    # ------------------------------------------------------------------
+
+    local grep_status=0
+
+    grep -Fq \
+        "EXPx8 numerical verification summary" \
+        "$EXHAUSTIVE_LOG_FILE" \
+        || grep_status=$?
+
+    case "$grep_status" in
+
+        0)
+            echo "PASS: Numerical summary found"
+            ;;
+
+        1)
+            fail "Exhaustive numerical summary is missing"
+            ;;
+
+        *)
+            fail "Unable to inspect exhaustive simulation log"
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Extract numerical verification counters
+    # ------------------------------------------------------------------
+
+    SIMULATED_VECTORS="$(
+        extract_summary_value \
+            "$EXHAUSTIVE_LOG_FILE" \
+            "Test vectors"
+    )" || fail "Unable to extract simulated vector count"
+
+
+    LANE_COMPARISONS="$(
+        extract_summary_value \
+            "$EXHAUSTIVE_LOG_FILE" \
+            "Lane comparisons"
+    )" || fail "Unable to extract lane comparison count"
+
+
+    STRICT_MATCHES="$(
+        extract_summary_value \
+            "$EXHAUSTIVE_LOG_FILE" \
+            "Strict matches"
+    )" || fail "Unable to extract strict match count"
+
+
+    STRICT_MISMATCHES="$(
+        extract_summary_value \
+            "$EXHAUSTIVE_LOG_FILE" \
+            "Strict mismatches"
+    )" || fail "Unable to extract strict mismatch count"
+
+
+    # ------------------------------------------------------------------
+    # Display extracted numerical counters
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Simulated vectors: $SIMULATED_VECTORS"
+    echo "Lane comparisons:  $LANE_COMPARISONS"
+    echo "Strict matches:    $STRICT_MATCHES"
+    echo "Strict mismatches: $STRICT_MISMATCHES"
+
+
+    # ------------------------------------------------------------------
+    # Validate the number of simulated vectors
+    # ------------------------------------------------------------------
+
+    if (( SIMULATED_VECTORS != EXPECTED_VECTORS )); then
+
+        fail "Unexpected number of simulated vectors"
+
+    fi
+
+    echo "PASS: Simulated vector count validated"
+
+
+    # ------------------------------------------------------------------
+    # Validate the number of lane comparisons
+    # ------------------------------------------------------------------
+
+    if (( LANE_COMPARISONS != EXPECTED_OUTPUTS )); then
+
+        fail "Unexpected number of lane comparisons"
+
+    fi
+
+    echo "PASS: Lane comparison count validated"
+
+
+    # ------------------------------------------------------------------
+    # Validate the individual numerical counters
+    # ------------------------------------------------------------------
+
+    if (( STRICT_MATCHES > LANE_COMPARISONS ||
+          STRICT_MISMATCHES > LANE_COMPARISONS )); then
+
+        fail "Numerical counter exceeds total comparisons"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Verify numerical counter consistency
+    # ------------------------------------------------------------------
+
+    local total_classified_outputs
+
+    # Calculate the total number of outputs classified
+    # as either strict matches or strict mismatches.
+    total_classified_outputs=$((STRICT_MATCHES + STRICT_MISMATCHES))
+
+    if (( total_classified_outputs != LANE_COMPARISONS )); then
+
+        fail "Inconsistent numerical verification counters"
+
+    fi
+
+    echo "PASS: Numerical verification counters are consistent"
+
+
+    # ------------------------------------------------------------------
+    # Report summary validation
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "PASS: Exhaustive numerical summary validated"
+    echo "================================================"
+}
 
 
 # ----------------------------------------------------------------------
-# Compile mixed-language hardware sources
+# Exhaustive simulation diagnostic classification
 # ----------------------------------------------------------------------
 
-compile_sources
+classify_exhaustive_result() {
+
+    echo
+    echo "================================================"
+    echo "Exhaustive Simulation Result Classification"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Inspect simulation error and fatal diagnostics
+    # ------------------------------------------------------------------
+
+    python3 - "$EXHAUSTIVE_LOG_FILE" "$STRICT_MISMATCHES" <<'PYTHON' \
+        || fail "Exhaustive simulation diagnostic validation failed"
+
+import sys
+from pathlib import Path
+import re
+
+# Extract the arguments supplied by Bash.
+log_path = Path(sys.argv[1])
+strict_mismatches = int(sys.argv[2])
+
+# Define the recognized strict numerical failure diagnostic.
+expected_fatal = "Fatal: EXPx8 strict verification failed"
+
+try:
+
+    # Read the complete simulation log.
+    lines = log_path.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+    # Count recognized numerical failure diagnostics.
+    numerical_fatal_count = 0
+
+    # Track unexpected error or fatal diagnostics.
+    unexpected_diagnostics = []
+
+    # Count simulator termination markers.
+    finish_count = 0
+
+
+    # ------------------------------------------------------------------
+    # Inspect each simulation log line
+    # ------------------------------------------------------------------
+
+    for line in lines:
+
+        normalized_line = line.strip()
+
+        # Identify the simulator termination marker.
+        if normalized_line.startswith("$finish called at time"):
+
+            finish_count += 1
+
+        # Identify fatal and error diagnostic lines.
+        if re.match(
+            r"^(fatal|error)\s*:",
+            normalized_line,
+            re.IGNORECASE
+        ):
+
+            # Recognize the specific numerical failure message.
+            if normalized_line == expected_fatal:
+
+                numerical_fatal_count += 1
+
+            else:
+
+                unexpected_diagnostics.append(normalized_line)
+
+
+    # ------------------------------------------------------------------
+    # Reject unexpected diagnostics
+    # ------------------------------------------------------------------
+
+    if unexpected_diagnostics:
+
+        for diagnostic in unexpected_diagnostics:
+
+            print(f"ERROR: {diagnostic}", file=sys.stderr)
+
+        raise ValueError(
+            "Unexpected simulation error or fatal diagnostic"
+        )
+
+
+    # ------------------------------------------------------------------
+    # Validate simulation termination
+    # ------------------------------------------------------------------
+
+    if finish_count != 1:
+
+        raise ValueError(
+            f"Expected one simulation termination marker, "
+            f"found {finish_count}"
+        )
+
+
+    # ------------------------------------------------------------------
+    # Validate numerical failure consistency
+    # ------------------------------------------------------------------
+
+    if strict_mismatches == 0:
+
+        expected_fatal_count = 0
+
+    else:
+
+        expected_fatal_count = 1
+
+    if numerical_fatal_count != expected_fatal_count:
+
+        raise ValueError(
+            "Strict numerical result is inconsistent "
+            "with simulation diagnostics"
+        )
+
+
+    # ------------------------------------------------------------------
+    # Display diagnostic validation results
+    # ------------------------------------------------------------------
+
+    print("PASS: No unexpected error or fatal diagnostics")
+    print("PASS: Simulation termination marker validated")
+    print("PASS: Numerical failure diagnostics are consistent")
+
+except (OSError, ValueError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+
+    # ------------------------------------------------------------------
+    # Classify the strict numerical verification result
+    # ------------------------------------------------------------------
+
+    if (( STRICT_MISMATCHES == 0 )); then
+
+        STRICT_NUMERICAL_STATUS="PASS"
+
+    else
+
+        STRICT_NUMERICAL_STATUS="FAIL"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display the classified simulation result
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Simulation execution status:  COMPLETE"
+    echo "Strict numerical status:      $STRICT_NUMERICAL_STATUS"
+    echo "Strict numerical mismatches:  $STRICT_MISMATCHES"
+
+    echo
+    echo "================================================"
+    echo "PASS: Exhaustive simulation result classified"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Independent Python numerical analysis
+# ----------------------------------------------------------------------
+
+run_numerical_analysis() {
+
+    echo
+    echo "================================================"
+    echo "Independent Python Numerical Analysis"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define numerical analysis artifacts
+    # ------------------------------------------------------------------
+
+    # Existing numerical analysis script.
+    local analyzer_script="$VERIFY_DIR/analyze.py"
+
+    # Persistent numerical analysis log.
+    ANALYSIS_LOG_FILE="$WORKSPACE_LOG_DIR/analysis.log"
+
+    # Detailed numerical failure report.
+    FAILURE_REPORT_FILE="$WORKSPACE_DIR/failures.tsv"
+
+
+    # ------------------------------------------------------------------
+    # Validate the required analysis inputs
+    # ------------------------------------------------------------------
+
+    require_file "$analyzer_script"
+
+    require_file "$VECTOR_FILE"
+
+    require_file "$ACTUAL_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Prevent reuse of stale numerical analysis artifacts
+    # ------------------------------------------------------------------
+
+    if [[ -e "$ANALYSIS_LOG_FILE" ]]; then
+
+        fail "Numerical analysis log already exists"
+
+    fi
+
+    if [[ -e "$FAILURE_REPORT_FILE" ]]; then
+
+        fail "Numerical failure report already exists"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display numerical analysis configuration
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Analyzer script:  $analyzer_script"
+    echo "Working directory: $WORKSPACE_DIR"
+    echo "Reference vectors: $VECTOR_FILE"
+    echo "Hardware outputs:  $ACTUAL_FILE"
+    echo "Analysis log:      $ANALYSIS_LOG_FILE"
+    echo "Failure report:    $FAILURE_REPORT_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Execute the numerical analyzer
+    # ------------------------------------------------------------------
+
+    # Capture the exit statuses of both Python and tee.
+    #
+    # The conditional execution prevents set -e from terminating
+    # the runner before the pipeline statuses can be inspected.
+    local pipeline_statuses
+
+    if (
+        cd "$WORKSPACE_DIR" || exit 2
+
+        python3 "$analyzer_script"
+
+    ) 2>&1 | tee "$ANALYSIS_LOG_FILE"; then
+
+        pipeline_statuses=("${PIPESTATUS[@]}")
+
+    else
+
+        pipeline_statuses=("${PIPESTATUS[@]}")
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Extract the individual pipeline exit statuses
+    # ------------------------------------------------------------------
+
+    if (( ${#pipeline_statuses[@]} != 2 )); then
+
+        fail "Unexpected numerical analysis pipeline status"
+
+    fi
+
+    ANALYZER_EXIT_CODE="${pipeline_statuses[0]}"
+
+    local logging_exit_code="${pipeline_statuses[1]}"
+
+
+    # ------------------------------------------------------------------
+    # Display process execution results
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Analyzer exit code: $ANALYZER_EXIT_CODE"
+    echo "Logging exit code:  $logging_exit_code"
+
+
+    # ------------------------------------------------------------------
+    # Validate logging execution
+    # ------------------------------------------------------------------
+
+    if (( logging_exit_code != 0 )); then
+
+        fail "Unable to persist numerical analysis log"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Classify the numerical analyzer exit status
+    # ------------------------------------------------------------------
+
+    case "$ANALYZER_EXIT_CODE" in
+
+        0)
+
+            echo "Analyzer reported successful strict verification"
+
+            ;;
+
+        1)
+
+            echo "Analyzer returned a nonzero verification status"
+            echo "Numerical result requires further validation"
+
+            ;;
+
+        *)
+
+            fail "Unexpected numerical analyzer exit code: $ANALYZER_EXIT_CODE"
+
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated analysis log
+    # ------------------------------------------------------------------
+
+    require_file "$ANALYSIS_LOG_FILE"
+
+    if [[ ! -s "$ANALYSIS_LOG_FILE" ]]; then
+
+        fail "Numerical analysis log is empty"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Report completion of analyzer execution
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "Numerical analyzer execution completed"
+    echo "Numerical consistency verification: PENDING"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Numerical analysis artifact validation
+# ----------------------------------------------------------------------
+
+validate_analysis_artifacts() {
+
+    echo
+    echo "================================================"
+    echo "Numerical Analysis Artifact Validation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate the numerical analysis log
+    # ------------------------------------------------------------------
+
+    require_file "$ANALYSIS_LOG_FILE"
+
+    if [[ ! -s "$ANALYSIS_LOG_FILE" ]]; then
+
+        fail "Numerical analysis log is empty"
+
+    fi
+
+    echo "PASS: Numerical analysis log validated"
+
+
+    # ------------------------------------------------------------------
+    # Validate the detailed numerical failure report
+    # ------------------------------------------------------------------
+
+    require_file "$FAILURE_REPORT_FILE"
+
+    if [[ ! -s "$FAILURE_REPORT_FILE" ]]; then
+
+        fail "Numerical failure report is empty"
+
+    fi
+
+    echo "PASS: Numerical failure report found"
+
+
+    # ------------------------------------------------------------------
+    # Display validated artifact locations
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Analysis log:   $ANALYSIS_LOG_FILE"
+    echo "Failure report: $FAILURE_REPORT_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Report artifact validation status
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "PASS: Numerical analysis artifacts validated"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Independent numerical analysis summary validation
+# ----------------------------------------------------------------------
+
+validate_analysis_summary() {
+
+    echo
+    echo "================================================"
+    echo "Independent Numerical Summary Validation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate the analysis log artifact
+    # ------------------------------------------------------------------
+
+    require_file "$ANALYSIS_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Parse and validate the numerical analysis summary
+    # ------------------------------------------------------------------
+
+    python3 - \
+        "$ANALYSIS_LOG_FILE" \
+        "$SIMULATED_VECTORS" \
+        "$LANE_COMPARISONS" \
+        "$STRICT_MATCHES" \
+        "$STRICT_MISMATCHES" \
+        "$LANES" \
+        "$ANALYZER_EXIT_CODE" <<'PYTHON' \
+        || fail "Independent numerical summary validation failed"
+
+import sys
+import re
+from pathlib import Path
+
+# Extract the arguments supplied by Bash.
+log_path = Path(sys.argv[1])
+simulated_vectors = int(sys.argv[2])
+lane_comparisons = int(sys.argv[3])
+strict_matches = int(sys.argv[4])
+strict_mismatches = int(sys.argv[5])
+lanes = int(sys.argv[6])
+analyzer_exit_code = int(sys.argv[7])
+
+try:
+
+    # Read the complete numerical analysis log.
+    lines = log_path.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+
+    # --------------------------------------------------------------
+    # Reject Python execution errors
+    # --------------------------------------------------------------
+
+    for line in lines:
+
+        if line.strip().startswith(
+            "Traceback (most recent call last):"
+        ):
+
+            raise ValueError(
+                "Python traceback detected in analysis log"
+            )
+
+
+    # --------------------------------------------------------------
+    # Extract vector summary
+    # --------------------------------------------------------------
+
+    vector_summaries = []
+
+    for line in lines:
+
+        normalized_line = line.strip()
+
+        if normalized_line.startswith("Vectors:"):
+
+            match = re.fullmatch(
+                r"Vectors:\s+(\d+)\s+pass,\s+(\d+)\s+fail",
+                normalized_line
+            )
+
+            if match is None:
+
+                raise ValueError(
+                    "Malformed vector summary"
+                )
+
+            vector_summaries.append(
+                (
+                    int(match.group(1)),
+                    int(match.group(2))
+                )
+            )
+
+    if len(vector_summaries) != 1:
+
+        raise ValueError(
+            "Expected exactly one vector summary"
+        )
+
+    passing_vectors, failing_vectors = vector_summaries[0]
+
+
+    # --------------------------------------------------------------
+    # Extract lane summary
+    # --------------------------------------------------------------
+
+    lane_summaries = []
+
+    for line in lines:
+
+        normalized_line = line.strip()
+
+        if normalized_line.startswith("Lanes:"):
+
+            match = re.fullmatch(
+                r"Lanes:\s+(\d+)\s+pass,\s+(\d+)\s+fail"
+                r"\s+\[([0-9,\s]+)\]",
+                normalized_line
+            )
+
+            if match is None:
+
+                raise ValueError(
+                    "Malformed lane summary"
+                )
+
+            passing_lanes = int(match.group(1))
+            failing_lanes = int(match.group(2))
+
+            per_lane_failures = []
+
+            for token in match.group(3).split(","):
+
+                per_lane_failures.append(
+                    int(token.strip())
+                )
+
+            lane_summaries.append(
+                (
+                    passing_lanes,
+                    failing_lanes,
+                    per_lane_failures
+                )
+            )
+
+    if len(lane_summaries) != 1:
+
+        raise ValueError(
+            "Expected exactly one lane summary"
+        )
+
+    (
+        passing_lanes,
+        failing_lanes,
+        per_lane_failures
+    ) = lane_summaries[0]
+
+
+    # --------------------------------------------------------------
+    # Validate vector count consistency
+    # --------------------------------------------------------------
+
+    if passing_vectors + failing_vectors != simulated_vectors:
+
+        raise ValueError(
+            "Python and SystemVerilog vector counts differ"
+        )
+
+    print("PASS: Vector counts are consistent")
+
+
+    # --------------------------------------------------------------
+    # Validate lane comparison consistency
+    # --------------------------------------------------------------
+
+    if passing_lanes + failing_lanes != lane_comparisons:
+
+        raise ValueError(
+            "Python and SystemVerilog comparison counts differ"
+        )
+
+    print("PASS: Lane comparison counts are consistent")
+
+
+    # --------------------------------------------------------------
+    # Validate strict numerical results
+    # --------------------------------------------------------------
+
+    if passing_lanes != strict_matches:
+
+        raise ValueError(
+            "Python and SystemVerilog strict match counts differ"
+        )
+
+    if failing_lanes != strict_mismatches:
+
+        raise ValueError(
+            "Python and SystemVerilog strict mismatch counts differ"
+        )
+
+    print("PASS: Strict numerical counts are consistent")
+
+
+    # --------------------------------------------------------------
+    # Validate per-lane failure distribution
+    # --------------------------------------------------------------
+
+    if len(per_lane_failures) != lanes:
+
+        raise ValueError(
+            "Unexpected number of per-lane failure counters"
+        )
+
+    total_lane_failures = 0
+
+    for failure_count in per_lane_failures:
+
+        if failure_count > failing_vectors:
+
+            raise ValueError(
+                "Per-lane failure count exceeds failing vectors"
+            )
+
+        total_lane_failures += failure_count
+
+    if total_lane_failures != strict_mismatches:
+
+        raise ValueError(
+            "Inconsistent per-lane failure distribution"
+        )
+
+    if not (
+        failing_vectors <= failing_lanes <= failing_vectors * lanes
+    ):
+
+        raise ValueError(
+            "Inconsistent failing vector and lane counts"
+        )
+
+    print("PASS: Per-lane failure distribution is consistent")
+
+
+    # --------------------------------------------------------------
+    # Validate analyzer exit-code consistency
+    # --------------------------------------------------------------
+
+    expected_exit_code = 0
+
+    if strict_mismatches > 0:
+
+        expected_exit_code = 1
+
+    if analyzer_exit_code != expected_exit_code:
+
+        raise ValueError(
+            "Analyzer exit code contradicts numerical results"
+        )
+
+    print("PASS: Analyzer exit code is consistent")
+
+
+    # --------------------------------------------------------------
+    # Display validated numerical results
+    # --------------------------------------------------------------
+
+    print()
+    print(f"Passing vectors:     {passing_vectors}")
+    print(f"Failing vectors:     {failing_vectors}")
+    print(f"Passing lanes:       {passing_lanes}")
+    print(f"Failing lanes:       {failing_lanes}")
+    print(f"Per-lane failures:   {per_lane_failures}")
+
+except (OSError, ValueError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+
+    # ------------------------------------------------------------------
+    # Report summary consistency
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "PASS: Independent numerical summary validated"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Detailed numerical failure report validation
+# ----------------------------------------------------------------------
+
+validate_failure_report() {
+
+    echo
+    echo "================================================"
+    echo "Detailed Numerical Failure Report Validation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate required input artifacts
+    # ------------------------------------------------------------------
+
+    require_file "$FAILURE_REPORT_FILE"
+
+    require_file "$VECTOR_FILE"
+
+    require_file "$ACTUAL_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Validate the complete failure report
+    # ------------------------------------------------------------------
+
+    python3 - \
+        "$VERIFY_DIR" \
+        "$FAILURE_REPORT_FILE" \
+        "$VECTOR_FILE" \
+        "$ACTUAL_FILE" \
+        "$EXPECTED_VECTORS" \
+        "$LANES" \
+        "$STRICT_MISMATCHES" \
+        "$ANALYSIS_LOG_FILE" <<'PYTHON' \
+        || fail "Detailed numerical failure report validation failed"
+
+import sys
+import csv
+import re
+import ast
+from pathlib import Path
+
+# Extract arguments supplied by Bash.
+verify_dir = sys.argv[1]
+failure_report = Path(sys.argv[2])
+vector_file = Path(sys.argv[3])
+actual_file = Path(sys.argv[4])
+expected_vectors = int(sys.argv[5])
+lanes = int(sys.argv[6])
+strict_mismatches = int(sys.argv[7])
+analysis_log = Path(sys.argv[8])
+
+# Make the existing structural validation module available.
+sys.path.insert(0, verify_dir)
+
+from compare_outputs import (
+    read_output_file,
+    validate_output_file
+)
+
+# Define the expected failure report header.
+expected_header = [
+    "vector",
+    "lane",
+    "input",
+    "expected",
+    "actual",
+    "reason"
+]
+
+
+# ------------------------------------------------------------------
+# Strict FP16 comparison policy
+# ------------------------------------------------------------------
+
+def fp16_matches(expected, actual):
+
+    expected_bits = int(expected, 16)
+    actual_bits = int(actual, 16)
+
+    # Accept any quiet NaN when the reference is canonical NaN.
+    if expected_bits == 0x7E00:
+
+        return (actual_bits & 0x7E00) == 0x7E00
+
+    # All other expected encodings require an exact match.
+    return expected_bits == actual_bits
+
+
+try:
+
+    # --------------------------------------------------------------
+    # Read and validate the original verification datasets
+    # --------------------------------------------------------------
+
+    vectors = read_output_file(vector_file)
+    actual_outputs = read_output_file(actual_file)
+
+    validate_output_file(
+        vector_file,
+        vectors,
+        2 * lanes,
+        expected_vectors
+    )
+
+    validate_output_file(
+        actual_file,
+        actual_outputs,
+        lanes,
+        expected_vectors
+    )
+
+    print("PASS: Source verification datasets validated")
+
+
+    # --------------------------------------------------------------
+    # Initialize failure report counters
+    # --------------------------------------------------------------
+
+    seen_records = set()
+
+    per_lane_failures = [0] * lanes
+
+    reason_counts = {}
+
+    failing_vectors = set()
+
+    failure_count = 0
+
+
+    # --------------------------------------------------------------
+    # Open and parse the TSV failure report
+    # --------------------------------------------------------------
+
+    with failure_report.open(
+        "r",
+        encoding="ascii",
+        newline=""
+    ) as report:
+
+        reader = csv.reader(
+            report,
+            delimiter="\t"
+        )
+
+        header = next(reader, None)
+
+        if header != expected_header:
+
+            raise ValueError(
+                f"Unexpected failure report header: {header}"
+            )
+
+        print("PASS: Failure report header validated")
+
+
+        # ----------------------------------------------------------
+        # Validate each failure record
+        # ----------------------------------------------------------
+
+        for line_number, row in enumerate(reader, start=2):
+
+            if len(row) != 6:
+
+                raise ValueError(
+                    f"Invalid number of fields on TSV line "
+                    f"{line_number}"
+                )
+
+            (
+                vector_token,
+                lane_token,
+                input_bits,
+                expected_bits,
+                actual_bits,
+                reason
+            ) = row
+
+
+            # ------------------------------------------------------
+            # Validate vector and lane indices
+            # ------------------------------------------------------
+
+            if not re.fullmatch(r"[0-9]+", vector_token):
+
+                raise ValueError(
+                    f"Invalid vector index on line {line_number}"
+                )
+
+            if not re.fullmatch(r"[0-9]+", lane_token):
+
+                raise ValueError(
+                    f"Invalid lane index on line {line_number}"
+                )
+
+            vector_index = int(vector_token)
+            lane_index = int(lane_token)
+
+            if not 1 <= vector_index <= expected_vectors:
+
+                raise ValueError(
+                    f"Invalid vector index on line {line_number}"
+                )
+
+            if not 0 <= lane_index < lanes:
+
+                raise ValueError(
+                    f"Invalid lane index on line {line_number}"
+                )
+
+
+            # ------------------------------------------------------
+            # Validate hexadecimal encodings
+            # ------------------------------------------------------
+
+            for token in (
+                input_bits,
+                expected_bits,
+                actual_bits
+            ):
+
+                if not re.fullmatch(r"[0-9a-fA-F]{4}", token):
+
+                    raise ValueError(
+                        f"Invalid FP16 encoding on line "
+                        f"{line_number}: {token}"
+                    )
+
+
+            # ------------------------------------------------------
+            # Reject duplicated failure records
+            # ------------------------------------------------------
+
+            record_key = (vector_index, lane_index)
+
+            if record_key in seen_records:
+
+                raise ValueError(
+                    f"Duplicate failure record: {record_key}"
+                )
+
+            seen_records.add(record_key)
+
+
+            # ------------------------------------------------------
+            # Validate input and reference encodings
+            # ------------------------------------------------------
+
+            vector = vectors[vector_index - 1]
+
+            original_input = vector[2 * lane_index]
+            original_expected = vector[2 * lane_index + 1]
+
+            if input_bits.upper() != original_input:
+
+                raise ValueError(
+                    f"Input encoding mismatch for {record_key}"
+                )
+
+            if expected_bits.upper() != original_expected:
+
+                raise ValueError(
+                    f"Reference encoding mismatch for {record_key}"
+                )
+
+
+            # ------------------------------------------------------
+            # Validate hardware output encoding
+            # ------------------------------------------------------
+
+            original_actual = (
+                actual_outputs[vector_index - 1][lane_index]
+            )
+
+            if actual_bits.upper() != original_actual:
+
+                raise ValueError(
+                    f"Hardware encoding mismatch for {record_key}"
+                )
+
+
+            # ------------------------------------------------------
+            # Confirm that the record is a strict mismatch
+            # ------------------------------------------------------
+
+            if fp16_matches(
+                expected_bits,
+                actual_bits
+            ):
+
+                raise ValueError(
+                    f"Passing result incorrectly listed as "
+                    f"a failure: {record_key}"
+                )
+
+
+            # ------------------------------------------------------
+            # Validate failure classification
+            # ------------------------------------------------------
+
+            if not reason.strip():
+
+                raise ValueError(
+                    f"Missing failure reason for {record_key}"
+                )
+
+
+            # ------------------------------------------------------
+            # Update numerical failure counters
+            # ------------------------------------------------------
+
+            failure_count += 1
+
+            per_lane_failures[lane_index] += 1
+
+            failing_vectors.add(vector_index)
+
+            if reason not in reason_counts:
+
+                reason_counts[reason] = 0
+
+            reason_counts[reason] += 1
+
+
+    # --------------------------------------------------------------
+    # Independently enumerate all strict mismatches
+    # --------------------------------------------------------------
+
+    expected_failure_records = set()
+
+    for vector_offset in range(expected_vectors):
+
+        for lane_index in range(lanes):
+
+            reference = vectors[vector_offset][2 * lane_index + 1]
+            actual = actual_outputs[vector_offset][lane_index]
+
+            if not fp16_matches(reference, actual):
+
+                expected_failure_records.add(
+                    (vector_offset + 1, lane_index)
+                )
+
+    if seen_records != expected_failure_records:
+
+        missing = expected_failure_records - seen_records
+        extra = seen_records - expected_failure_records
+
+        raise ValueError(
+            f"Failure report coverage mismatch: "
+            f"{len(missing)} missing, {len(extra)} extra"
+        )
+
+    print("PASS: Failure report covers all strict mismatches")
+
+
+    # --------------------------------------------------------------
+    # Validate total failure count
+    # --------------------------------------------------------------
+
+    if failure_count != strict_mismatches:
+
+        raise ValueError(
+            f"Expected {strict_mismatches} failure records, "
+            f"found {failure_count}"
+        )
+
+    print("PASS: Failure record count is consistent")
+
+
+    # --------------------------------------------------------------
+    # Extract failure distribution from the analysis log
+    # --------------------------------------------------------------
+
+    log_lines = analysis_log.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+    lane_distributions = []
+    vector_failure_counts = []
+    reason_distributions = []
+
+    for line in log_lines:
+
+        normalized_line = line.strip()
+
+        if normalized_line.startswith("Lanes:"):
+
+            match = re.fullmatch(
+                r"Lanes:\s+(\d+)\s+pass,\s+(\d+)\s+fail"
+                r"\s+\[([0-9,\s]+)\]",
+                normalized_line
+            )
+
+            if match is None:
+
+                raise ValueError("Malformed lane summary")
+
+            lane_distributions.append(
+                [
+                    int(token.strip())
+                    for token in match.group(3).split(",")
+                ]
+            )
+
+        elif normalized_line.startswith("Vectors:"):
+
+            match = re.fullmatch(
+                r"Vectors:\s+(\d+)\s+pass,\s+(\d+)\s+fail",
+                normalized_line
+            )
+
+            if match is None:
+
+                raise ValueError("Malformed vector summary")
+
+            vector_failure_counts.append(
+                int(match.group(2))
+            )
+
+        elif normalized_line.startswith("{"):
+
+            distribution = ast.literal_eval(normalized_line)
+
+            if not isinstance(distribution, dict):
+
+                raise ValueError(
+                    "Invalid failure reason distribution"
+                )
+
+            for reason, count in distribution.items():
+
+                if (
+                    not isinstance(reason, str)
+                    or type(count) is not int
+                    or count <= 0
+                ):
+
+                    raise ValueError(
+                        "Invalid failure reason counter"
+                    )
+
+            reason_distributions.append(distribution)
+
+
+    # --------------------------------------------------------------
+    # Reconcile failure report and analysis log
+    # --------------------------------------------------------------
+
+    if len(lane_distributions) != 1:
+
+        raise ValueError("Missing or duplicated lane distribution")
+
+    if lane_distributions[0] != per_lane_failures:
+
+        raise ValueError(
+            "Failure report and analysis lane distributions differ"
+        )
+
+    print("PASS: Per-lane failure distributions are consistent")
+
+    if len(vector_failure_counts) != 1:
+
+        raise ValueError("Missing or duplicated vector summary")
+
+    if vector_failure_counts[0] != len(failing_vectors):
+
+        raise ValueError(
+            "Failure report and analysis vector counts differ"
+        )
+
+    print("PASS: Failing vector counts are consistent")
+
+    if len(reason_distributions) != 1:
+
+        raise ValueError("Missing or duplicated reason distribution")
+
+    if reason_distributions[0] != reason_counts:
+
+        raise ValueError(
+            "Failure report and analysis reason distributions differ"
+        )
+
+    print("PASS: Failure reason distributions are consistent")
+
+
+    # --------------------------------------------------------------
+    # Display validated failure report statistics
+    # --------------------------------------------------------------
+
+    print()
+    print(f"Validated failure records: {failure_count}")
+    print(f"Unique failing vectors:    {len(failing_vectors)}")
+    print(f"Per-lane failures:         {per_lane_failures}")
+    print(f"Failure reasons:           {reason_counts}")
+
+except (OSError, ValueError, SyntaxError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+
+    # ------------------------------------------------------------------
+    # Report detailed failure report validation
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "PASS: Detailed numerical failure report validated"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Extract numerical accuracy metric from the analysis log
+# ----------------------------------------------------------------------
+
+extract_analysis_metric() {
+
+    local log_path="$1"
+
+    local metric_name="$2"
+
+    local metric_values
+
+
+    # ------------------------------------------------------------------
+    # Extract and validate the requested numerical metric
+    # ------------------------------------------------------------------
+
+    metric_values="$(
+        python3 - \
+            "$log_path" \
+            "$metric_name" \
+            "$EXPECTED_OUTPUTS" <<'PYTHON'
+
+import sys
+import re
+import math
+from pathlib import Path
+
+# Extract arguments supplied by Bash.
+log_path = Path(sys.argv[1])
+metric_name = sys.argv[2]
+expected_outputs = int(sys.argv[3])
+
+try:
+
+    lines = log_path.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+    metric_records = []
+
+    # Search for the requested metric.
+    for line in lines:
+
+        normalized_line = line.strip()
+
+        if normalized_line.startswith(metric_name + ":"):
+
+            match = re.fullmatch(
+                re.escape(metric_name)
+                + r":\s+n=([0-9]+)"
+                + r"\s+max=(\S+)"
+                + r"\s+mean=(\S+)",
+                normalized_line
+            )
+
+            if match is None:
+
+                raise ValueError(
+                    f"Malformed numerical metric: {metric_name}"
+                )
+
+            metric_records.append(match.groups())
+
+
+    # Require exactly one occurrence of the metric.
+    if len(metric_records) != 1:
+
+        raise ValueError(
+            f"Expected one metric record for {metric_name}, "
+            f"found {len(metric_records)}"
+        )
+
+    sample_token, maximum_token, mean_token = metric_records[0]
+
+    samples = int(sample_token)
+
+    maximum = float(maximum_token)
+
+    mean = float(mean_token)
+
+
+    # Validate the sample count.
+    if not 0 < samples <= expected_outputs:
+
+        raise ValueError(
+            f"Invalid metric sample count: {samples}"
+        )
+
+
+    # Reject NaN and infinite metric values.
+    if not math.isfinite(maximum) or not math.isfinite(mean):
+
+        raise ValueError(
+            f"Non-finite numerical metric: {metric_name}"
+        )
+
+
+    # Error metrics must be nonnegative.
+    if maximum < 0 or mean < 0:
+
+        raise ValueError(
+            f"Negative numerical metric: {metric_name}"
+        )
+
+
+    # The mean cannot exceed the maximum.
+    if mean > maximum:
+
+        raise ValueError(
+            f"Mean exceeds maximum: {metric_name}"
+        )
+
+
+    # ULP distances are integer distances between encodings.
+    if metric_name == "ULP" and not maximum.is_integer():
+
+        raise ValueError(
+            "Maximum ULP distance is not an integer"
+        )
+
+
+    # Preserve the analyzer's original numerical representation.
+    print(samples, maximum_token, mean_token)
+
+except (OSError, ValueError, OverflowError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+    )" || fail "Unable to extract analysis metric: $metric_name"
+
+
+    printf '%s\n' "$metric_values"
+}
+
+
+# ----------------------------------------------------------------------
+# Collect validated numerical accuracy metrics
+# ----------------------------------------------------------------------
+
+collect_numerical_metrics() {
+
+    echo
+    echo "================================================"
+    echo "Experiment Numerical Accuracy Metrics"
+    echo "================================================"
+
+    require_file "$ANALYSIS_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Extract ULP error statistics
+    # ------------------------------------------------------------------
+
+    local ulp_metrics
+
+    ulp_metrics="$(
+        extract_analysis_metric \
+            "$ANALYSIS_LOG_FILE" \
+            "ULP"
+    )" || fail "Unable to collect ULP metrics"
+
+    read -r ULP_SAMPLES ULP_MAX ULP_MEAN \
+        <<< "$ulp_metrics" \
+        || fail "Unable to assign ULP metrics"
+
+
+    # ------------------------------------------------------------------
+    # Extract absolute error statistics
+    # ------------------------------------------------------------------
+
+    local absolute_metrics
+
+    absolute_metrics="$(
+        extract_analysis_metric \
+            "$ANALYSIS_LOG_FILE" \
+            "absolute"
+    )" || fail "Unable to collect absolute error metrics"
+
+    read -r ABSOLUTE_SAMPLES ABSOLUTE_MAX ABSOLUTE_MEAN \
+        <<< "$absolute_metrics" \
+        || fail "Unable to assign absolute error metrics"
+
+
+    # ------------------------------------------------------------------
+    # Extract relative error statistics
+    # ------------------------------------------------------------------
+
+    local relative_metrics
+
+    relative_metrics="$(
+        extract_analysis_metric \
+            "$ANALYSIS_LOG_FILE" \
+            "relative"
+    )" || fail "Unable to collect relative error metrics"
+
+    read -r RELATIVE_SAMPLES RELATIVE_MAX RELATIVE_MEAN \
+        <<< "$relative_metrics" \
+        || fail "Unable to assign relative error metrics"
+
+
+    # ------------------------------------------------------------------
+    # Display collected numerical accuracy metrics
+    # ------------------------------------------------------------------
+
+    echo
+    echo "ULP error:"
+    echo "  Samples: $ULP_SAMPLES"
+    echo "  Maximum: $ULP_MAX"
+    echo "  Mean:    $ULP_MEAN"
+
+    echo
+    echo "Absolute error:"
+    echo "  Samples: $ABSOLUTE_SAMPLES"
+    echo "  Maximum: $ABSOLUTE_MAX"
+    echo "  Mean:    $ABSOLUTE_MEAN"
+
+    echo
+    echo "Relative error:"
+    echo "  Samples: $RELATIVE_SAMPLES"
+    echo "  Maximum: $RELATIVE_MAX"
+    echo "  Mean:    $RELATIVE_MEAN"
+
+    echo
+    echo "================================================"
+    echo "PASS: Numerical accuracy metrics collected"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Bit-exact GHDL-XSim hardware output equivalence
+# ----------------------------------------------------------------------
+
+run_output_equivalence() {
+
+    echo
+    echo "================================================"
+    echo "GHDL-XSim Hardware Output Equivalence"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define equivalence verification artifacts
+    # ------------------------------------------------------------------
+
+    # Existing hardware output equivalence checker.
+    local equivalence_script="$VERIFY_DIR/compare_outputs.py"
+
+    # Original GHDL hardware output dataset.
+    local baseline_outputs="$BASELINE_DIR/actual.txt"
+
+    # Hardware outputs generated by the current XSim simulation.
+    local candidate_outputs="$ACTUAL_FILE"
+
+    # Persistent equivalence verification log.
+    EQUIVALENCE_LOG_FILE="$WORKSPACE_LOG_DIR/equivalence.log"
+
+
+    # ------------------------------------------------------------------
+    # Validate required equivalence verification inputs
+    # ------------------------------------------------------------------
+
+    require_file "$equivalence_script"
+
+    require_file "$baseline_outputs"
+
+    require_file "$candidate_outputs"
+
+
+    # ------------------------------------------------------------------
+    # Prevent reuse of stale equivalence results
+    # ------------------------------------------------------------------
+
+    if [[ -e "$EQUIVALENCE_LOG_FILE" ]]; then
+
+        fail "Equivalence verification log already exists"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display equivalence verification configuration
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Equivalence checker: $equivalence_script"
+    echo "Baseline outputs:    $baseline_outputs"
+    echo "Candidate outputs:   $candidate_outputs"
+    echo "Hardware lanes:      $LANES"
+    echo "Expected vectors:    $EXPECTED_VECTORS"
+    echo "Expected outputs:    $EXPECTED_OUTPUTS"
+    echo "Equivalence log:     $EQUIVALENCE_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Execute the hardware output equivalence checker
+    # ------------------------------------------------------------------
+
+    # Capture the exit statuses of both the Python equivalence
+    # checker and tee independently.
+    #
+    # A checker exit code of 1 represents a valid comparison
+    # containing hardware output differences.
+    #
+    # Therefore, the pipeline must not automatically terminate
+    # the runner when a nonzero comparison result is returned.
+
+    local pipeline_statuses
+
+    if python3 "$equivalence_script" \
+        "$baseline_outputs" \
+        "$candidate_outputs" \
+        --lanes "$LANES" \
+        --expected-vectors "$EXPECTED_VECTORS" \
+        2>&1 | tee "$EQUIVALENCE_LOG_FILE"; then
+
+        pipeline_statuses=("${PIPESTATUS[@]}")
+
+    else
+
+        pipeline_statuses=("${PIPESTATUS[@]}")
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Extract the individual pipeline exit statuses
+    # ------------------------------------------------------------------
+
+    if (( ${#pipeline_statuses[@]} != 2 )); then
+
+        fail "Unexpected equivalence verification pipeline status"
+
+    fi
+
+    EQUIVALENCE_EXIT_CODE="${pipeline_statuses[0]}"
+
+    local logging_exit_code="${pipeline_statuses[1]}"
+
+
+    # ------------------------------------------------------------------
+    # Display process execution results
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Equivalence checker exit code: $EQUIVALENCE_EXIT_CODE"
+    echo "Logging exit code:             $logging_exit_code"
+
+
+    # ------------------------------------------------------------------
+    # Validate logging execution
+    # ------------------------------------------------------------------
+
+    if (( logging_exit_code != 0 )); then
+
+        fail "Unable to persist equivalence verification log"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Classify the equivalence checker result
+    # ------------------------------------------------------------------
+
+    case "$EQUIVALENCE_EXIT_CODE" in
+
+        0)
+
+            EQUIVALENCE_STATUS="PASS"
+
+            ;;
+
+        1)
+
+            EQUIVALENCE_STATUS="FAIL"
+
+            ;;
+
+        2)
+
+            fail "Invalid hardware output equivalence dataset"
+
+            ;;
+
+        *)
+
+            fail "Unexpected equivalence checker exit code: $EQUIVALENCE_EXIT_CODE"
+
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated equivalence verification log
+    # ------------------------------------------------------------------
+
+    require_file "$EQUIVALENCE_LOG_FILE"
+
+    if [[ ! -s "$EQUIVALENCE_LOG_FILE" ]]; then
+
+        fail "Equivalence verification log is empty"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display the classified equivalence result
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Hardware output equivalence: $EQUIVALENCE_STATUS"
+    echo "Equivalence verification log: $EQUIVALENCE_LOG_FILE"
+
+    echo
+    echo "================================================"
+    echo "Hardware output equivalence comparison completed"
+    echo "Equivalence report validation: PENDING"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Hardware output equivalence report validation
+# ----------------------------------------------------------------------
+
+validate_equivalence_report() {
+
+    echo
+    echo "================================================"
+    echo "Hardware Output Equivalence Report Validation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate the equivalence verification log
+    # ------------------------------------------------------------------
+
+    require_file "$EQUIVALENCE_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Extract equivalence verification counters
+    # ------------------------------------------------------------------
+
+    local baseline_vectors
+    local candidate_vectors
+    local reported_lanes
+
+
+    baseline_vectors="$(
+        extract_summary_value \
+            "$EQUIVALENCE_LOG_FILE" \
+            "Baseline vectors"
+    )" || fail "Unable to extract baseline vector count"
+
+
+    candidate_vectors="$(
+        extract_summary_value \
+            "$EQUIVALENCE_LOG_FILE" \
+            "Candidate vectors"
+    )" || fail "Unable to extract candidate vector count"
+
+
+    reported_lanes="$(
+        extract_summary_value \
+            "$EQUIVALENCE_LOG_FILE" \
+            "Lanes per vector"
+    )" || fail "Unable to extract equivalence lane count"
+
+
+    EQUIVALENCE_COMPARISONS="$(
+        extract_summary_value \
+            "$EQUIVALENCE_LOG_FILE" \
+            "Total comparisons"
+    )" || fail "Unable to extract equivalence comparison count"
+
+
+    EQUIVALENCE_MATCHES="$(
+        extract_summary_value \
+            "$EQUIVALENCE_LOG_FILE" \
+            "Matching outputs"
+    )" || fail "Unable to extract matching output count"
+
+
+    EQUIVALENCE_MISMATCHES="$(
+        extract_summary_value \
+            "$EQUIVALENCE_LOG_FILE" \
+            "Mismatching outputs"
+    )" || fail "Unable to extract mismatching output count"
+
+
+    # ------------------------------------------------------------------
+    # Validate the baseline and candidate dataset dimensions
+    # ------------------------------------------------------------------
+
+    if [[ "$baseline_vectors" != "$EXPECTED_VECTORS" ]]; then
+
+        fail "Unexpected baseline vector count"
+
+    fi
+
+    if [[ "$candidate_vectors" != "$EXPECTED_VECTORS" ]]; then
+
+        fail "Unexpected candidate vector count"
+
+    fi
+
+    if [[ "$reported_lanes" != "$LANES" ]]; then
+
+        fail "Unexpected equivalence lane count"
+
+    fi
+
+    echo "PASS: Equivalence dataset dimensions validated"
+
+
+    # ------------------------------------------------------------------
+    # Validate the total number of comparisons
+    # ------------------------------------------------------------------
+
+    if [[ "$EQUIVALENCE_COMPARISONS" != "$EXPECTED_OUTPUTS" ]]; then
+
+        fail "Unexpected equivalence comparison count"
+
+    fi
+
+    echo "PASS: Equivalence comparison count validated"
+
+
+    # ------------------------------------------------------------------
+    # Validate individual comparison counters
+    # ------------------------------------------------------------------
+
+    # Reject counters larger than the expected output count
+    # before using them in Bash arithmetic expressions.
+
+    if (( ${#EQUIVALENCE_MATCHES} > ${#EXPECTED_OUTPUTS} ||
+          ${#EQUIVALENCE_MISMATCHES} > ${#EXPECTED_OUTPUTS} )); then
+
+        fail "Equivalence counter exceeds total comparisons"
+
+    fi
+
+    if (( EQUIVALENCE_MATCHES > EQUIVALENCE_COMPARISONS ||
+          EQUIVALENCE_MISMATCHES > EQUIVALENCE_COMPARISONS )); then
+
+        fail "Equivalence counter exceeds total comparisons"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Validate comparison counter consistency
+    # ------------------------------------------------------------------
+
+    local classified_outputs
+
+    classified_outputs=$((EQUIVALENCE_MATCHES + EQUIVALENCE_MISMATCHES))
+
+    if (( classified_outputs != EQUIVALENCE_COMPARISONS )); then
+
+        fail "Inconsistent hardware equivalence counters"
+
+    fi
+
+    echo "PASS: Equivalence counters are consistent"
+
+
+    # ------------------------------------------------------------------
+    # Validate equivalence exit-code consistency
+    # ------------------------------------------------------------------
+
+    if (( EQUIVALENCE_MISMATCHES == 0 )); then
+
+        if (( EQUIVALENCE_EXIT_CODE != 0 )); then
+
+            fail "Equivalence exit code contradicts matching outputs"
+
+        fi
+
+        if [[ "$EQUIVALENCE_STATUS" != "PASS" ]]; then
+
+            fail "Inconsistent equivalence PASS status"
+
+        fi
+
+    else
+
+        if (( EQUIVALENCE_EXIT_CODE != 1 )); then
+
+            fail "Equivalence exit code contradicts mismatching outputs"
+
+        fi
+
+        if [[ "$EQUIVALENCE_STATUS" != "FAIL" ]]; then
+
+            fail "Inconsistent equivalence FAIL status"
+
+        fi
+
+    fi
+
+    echo "PASS: Equivalence exit code is consistent"
+
+
+    # ------------------------------------------------------------------
+    # Calculate and validate the reported equivalence rate
+    # ------------------------------------------------------------------
+
+    EQUIVALENCE_RATE="$(
+        python3 - \
+            "$EQUIVALENCE_LOG_FILE" \
+            "$EQUIVALENCE_MATCHES" \
+            "$EQUIVALENCE_COMPARISONS" <<'PYTHON'
+
+import sys
+import re
+from pathlib import Path
+
+log_path = Path(sys.argv[1])
+matching_outputs = int(sys.argv[2])
+total_comparisons = int(sys.argv[3])
+
+try:
+
+    if total_comparisons <= 0:
+
+        raise ValueError(
+            "Equivalence comparison count must be positive"
+        )
+
+    lines = log_path.read_text(
+        encoding="utf-8"
+    ).splitlines()
+
+    reported_rates = []
+
+    for line in lines:
+
+        normalized_line = line.strip()
+
+        if normalized_line.startswith("Equivalence rate:"):
+
+            match = re.fullmatch(
+                r"Equivalence rate:\s+([0-9]+\.[0-9]{6})%",
+                normalized_line
+            )
+
+            if match is None:
+
+                raise ValueError(
+                    "Malformed equivalence rate"
+                )
+
+            reported_rates.append(match.group(1))
+
+        if normalized_line.startswith(
+            "Traceback (most recent call last):"
+        ):
+
+            raise ValueError(
+                "Python traceback detected in equivalence log"
+            )
+
+    if len(reported_rates) != 1:
+
+        raise ValueError(
+            "Expected exactly one reported equivalence rate"
+        )
+
+    calculated_rate = (
+        matching_outputs / total_comparisons
+    ) * 100.0
+
+    formatted_rate = f"{calculated_rate:.6f}"
+
+    if reported_rates[0] != formatted_rate:
+
+        raise ValueError(
+            "Reported equivalence rate contradicts comparison counters"
+        )
+
+    print(formatted_rate)
+
+except (OSError, ValueError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+    )" || fail "Unable to validate hardware equivalence rate"
+
+    echo "PASS: Equivalence rate is consistent"
+
+
+    # ------------------------------------------------------------------
+    # Display validated equivalence verification results
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Baseline vectors:    $baseline_vectors"
+    echo "Candidate vectors:   $candidate_vectors"
+    echo "Hardware lanes:      $reported_lanes"
+    echo "Total comparisons:   $EQUIVALENCE_COMPARISONS"
+    echo "Matching outputs:    $EQUIVALENCE_MATCHES"
+    echo "Mismatching outputs: $EQUIVALENCE_MISMATCHES"
+    echo "Equivalence rate:    $EQUIVALENCE_RATE%"
+    echo "Equivalence status:  $EQUIVALENCE_STATUS"
+
+    echo
+    echo "================================================"
+    echo "PASS: Hardware output equivalence report validated"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Repository verification artifact export preparation
+# ----------------------------------------------------------------------
+
+prepare_export_directory() {
+
+    echo
+    echo "================================================"
+    echo "Verification Artifact Export Preparation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Derive the unique verification run identifier
+    # ------------------------------------------------------------------
+
+    # Preserve the name of the isolated Windows simulation workspace.
+    RUN_ID="${WORKSPACE_DIR##*/}"
+
+
+    # ------------------------------------------------------------------
+    # Define repository artifact export directories
+    # ------------------------------------------------------------------
+
+    EXPORT_DIR="$BUILD_DIR/$RUN_ID"
+
+    EXPORT_LOG_DIR="$EXPORT_DIR/logs"
+
+
+    # ------------------------------------------------------------------
+    # Validate the verification run identifier
+    # ------------------------------------------------------------------
+
+    # The identifier must correspond to the naming convention used
+    # by mktemp during isolated workspace preparation.
+    if [[ ! "$RUN_ID" =~ ^run_[a-zA-Z0-9]{8}$ ]]; then
+
+        fail "Invalid verification run identifier: $RUN_ID"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Prepare the repository build directory
+    # ------------------------------------------------------------------
+
+    mkdir -p -- "$BUILD_DIR" \
+        || fail "Unable to create repository build directory"
+
+
+    # ------------------------------------------------------------------
+    # Prevent overwriting an existing verification experiment
+    # ------------------------------------------------------------------
+
+    if [[ -e "$EXPORT_DIR" || -L "$EXPORT_DIR" ]]; then
+
+        fail "Verification export directory already exists: $EXPORT_DIR"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Create the isolated repository export directory
+    # ------------------------------------------------------------------
+
+    mkdir -- "$EXPORT_DIR" \
+        || fail "Unable to create verification export directory"
+
+    mkdir -- "$EXPORT_LOG_DIR" \
+        || fail "Unable to create verification export log directory"
+
+
+    # ------------------------------------------------------------------
+    # Validate directory accessibility
+    # ------------------------------------------------------------------
+
+    if [[ ! -d "$EXPORT_DIR" || ! -w "$EXPORT_DIR" ]]; then
+
+        fail "Verification export directory is not writable"
+
+    fi
+
+    if [[ ! -d "$EXPORT_LOG_DIR" || ! -w "$EXPORT_LOG_DIR" ]]; then
+
+        fail "Verification export log directory is not writable"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display export configuration
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Verification run ID: $RUN_ID"
+    echo "Source workspace:    $WORKSPACE_DIR"
+    echo "Export directory:    $EXPORT_DIR"
+    echo "Export log directory: $EXPORT_LOG_DIR"
+
+    echo
+    echo "================================================"
+    echo "PASS: Verification export directory prepared"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Individual verification artifact export
+# ----------------------------------------------------------------------
+
+export_artifact() {
+
+    # Obtain the source verification artifact.
+    local source_path="$1"
+
+    # Obtain the destination directory.
+    local destination_directory="$2"
+
+    # Extract the original artifact filename.
+    local file_name="${source_path##*/}"
+
+    # Construct the destination artifact path.
+    local destination_path="$destination_directory/$file_name"
+
+
+    # ------------------------------------------------------------------
+    # Validate the source verification artifact
+    # ------------------------------------------------------------------
+
+    require_file "$source_path"
+
+    if [[ ! -s "$source_path" ]]; then
+
+        fail "Source verification artifact is empty: $file_name"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Validate the destination directory
+    # ------------------------------------------------------------------
+
+    if [[ ! -d "$destination_directory" ||
+          ! -w "$destination_directory" ]]; then
+
+        fail "Invalid artifact export directory: $destination_directory"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Prevent artifact overwriting
+    # ------------------------------------------------------------------
+
+    if [[ -e "$destination_path" || -L "$destination_path" ]]; then
+
+        fail "Exported artifact already exists: $destination_path"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Copy the verification artifact
+    # ------------------------------------------------------------------
+
+    cp -- "$source_path" "$destination_path" \
+        || fail "Unable to export verification artifact: $file_name"
+
+
+    # ------------------------------------------------------------------
+    # Validate exported artifact existence and readability
+    # ------------------------------------------------------------------
+
+    require_file "$destination_path"
+
+
+    # ------------------------------------------------------------------
+    # Verify byte-exact artifact integrity
+    # ------------------------------------------------------------------
+
+    if ! cmp -s -- "$source_path" "$destination_path"; then
+
+        fail "Exported artifact integrity verification failed: $file_name"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Report successful artifact export
+    # ------------------------------------------------------------------
+
+    echo "PASS: Artifact exported and verified: $file_name"
+}
+
+
+# ----------------------------------------------------------------------
+# Export numerical verification datasets
+# ----------------------------------------------------------------------
+
+export_verification_datasets() {
+
+    echo
+    echo "================================================"
+    echo "Numerical Verification Dataset Export"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define numerical verification datasets
+    # ------------------------------------------------------------------
+
+    local datasets=(
+        "$VECTOR_FILE"
+        "$ACTUAL_FILE"
+        "$FAILURE_REPORT_FILE"
+    )
+
+
+    # ------------------------------------------------------------------
+    # Initialize dataset export counters
+    # ------------------------------------------------------------------
+
+    local expected_datasets="${#datasets[@]}"
+
+    local exported_datasets=0
+
+    local dataset_path
+
+
+    # ------------------------------------------------------------------
+    # Export each numerical verification dataset
+    # ------------------------------------------------------------------
+
+    for dataset_path in "${datasets[@]}"; do
+
+        export_artifact \
+            "$dataset_path" \
+            "$EXPORT_DIR"
+
+        exported_datasets=$((exported_datasets + 1))
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Validate dataset export completeness
+    # ------------------------------------------------------------------
+
+    if (( exported_datasets != expected_datasets )); then
+
+        fail "Incomplete numerical verification dataset export"
+
+    fi
+
+    EXPORTED_DATASET_COUNT="$exported_datasets"
+
+
+    # ------------------------------------------------------------------
+    # Display dataset export summary
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Exported datasets: $EXPORTED_DATASET_COUNT"
+    echo "Expected datasets: $expected_datasets"
+
+    echo
+    echo "================================================"
+    echo "PASS: Numerical verification datasets exported"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Export persistent verification logs
+# ----------------------------------------------------------------------
+
+export_verification_logs() {
+
+    echo
+    echo "================================================"
+    echo "Persistent Verification Log Export"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define the required persistent verification logs
+    # ------------------------------------------------------------------
+
+    local log_files=(
+        "xvhdl.log"
+        "xvlog.log"
+        "xelab_tb_exp_fp16.log"
+        "xelab_tb_exp_fp16x8.log"
+        "xelab_tb_exp_fp16x8_vectors.log"
+        "xsim_tb_exp_fp16.log"
+        "xsim_tb_exp_fp16x8.log"
+        "xsim_tb_exp_fp16x8_vectors.log"
+        "analysis.log"
+        "equivalence.log"
+    )
+
+
+    # ------------------------------------------------------------------
+    # Initialize log export counters
+    # ------------------------------------------------------------------
+
+    local expected_logs="${#log_files[@]}"
+
+    local exported_logs=0
+
+    local log_name
+
+    local source_log
+
+
+    # ------------------------------------------------------------------
+    # Export each required verification log
+    # ------------------------------------------------------------------
+
+    for log_name in "${log_files[@]}"; do
+
+        source_log="$WORKSPACE_LOG_DIR/$log_name"
+
+        export_artifact \
+            "$source_log" \
+            "$EXPORT_LOG_DIR"
+
+        exported_logs=$((exported_logs + 1))
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Validate persistent log export completeness
+    # ------------------------------------------------------------------
+
+    if (( exported_logs != expected_logs )); then
+
+        fail "Incomplete persistent verification log export"
+
+    fi
+
+    EXPORTED_LOG_COUNT="$exported_logs"
+
+
+    # ------------------------------------------------------------------
+    # Display persistent log export summary
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Exported logs: $EXPORTED_LOG_COUNT"
+    echo "Expected logs: $expected_logs"
+
+    echo
+    echo "================================================"
+    echo "PASS: Persistent verification logs exported"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Complete verification artifact export
+# ----------------------------------------------------------------------
+
+export_verification_artifacts() {
+
+    echo
+    echo "================================================"
+    echo "EXP Verification Artifact Export"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Prepare the isolated repository export directory
+    # ------------------------------------------------------------------
+
+    prepare_export_directory
+
+
+    # ------------------------------------------------------------------
+    # Export numerical verification datasets
+    # ------------------------------------------------------------------
+
+    export_verification_datasets
+
+
+    # ------------------------------------------------------------------
+    # Export persistent verification logs
+    # ------------------------------------------------------------------
+
+    export_verification_logs
+
+
+    # ------------------------------------------------------------------
+    # Calculate the total number of exported artifacts
+    # ------------------------------------------------------------------
+
+    EXPORTED_ARTIFACT_COUNT=$((
+
+        EXPORTED_DATASET_COUNT + EXPORTED_LOG_COUNT
+
+    ))
+
+
+    # ------------------------------------------------------------------
+    # Display complete artifact export summary
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Verification run ID: $RUN_ID"
+    echo "Exported datasets:   $EXPORTED_DATASET_COUNT"
+    echo "Exported logs:       $EXPORTED_LOG_COUNT"
+    echo "Total artifacts:     $EXPORTED_ARTIFACT_COUNT"
+
+    echo
+    echo "Repository artifacts: $EXPORT_DIR"
+    echo "Repository logs:      $EXPORT_LOG_DIR"
+
+    echo
+    echo "================================================"
+    echo "PASS: Verification artifact export completed"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Evaluate the selected final verification policy
+# ----------------------------------------------------------------------
+
+evaluate_verification_policy() {
+
+    echo
+    echo "================================================"
+    echo "Final Verification Policy Evaluation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Initialize final verification result
+    # ------------------------------------------------------------------
+
+    FINAL_VERIFICATION_STATUS="FAIL"
+
+    FINAL_EXIT_CODE=1
+
+    FINAL_VERIFICATION_REASON="Verification policy not satisfied"
+
+
+    # ------------------------------------------------------------------
+    # Validate previously classified verification results
+    # ------------------------------------------------------------------
+
+    case "$STRICT_NUMERICAL_STATUS" in
+
+        PASS|FAIL)
+
+            ;;
+
+        *)
+
+            fail "Invalid strict numerical verification status"
+
+            ;;
+
+    esac
+
+
+    case "$EQUIVALENCE_STATUS" in
+
+        PASS|FAIL)
+
+            ;;
+
+        *)
+
+            fail "Invalid hardware equivalence status"
+
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Evaluate selected verification policy
+    # ------------------------------------------------------------------
+
+    case "$VERIFICATION_MODE" in
+
+        strict)
+
+            # Strict verification requires both
+            # numerical correctness and baseline equivalence.
+            if [[ "$EQUIVALENCE_STATUS" != "PASS" ]]; then
+
+                FINAL_VERIFICATION_REASON="Hardware baseline equivalence failed"
+
+            elif [[ "$STRICT_NUMERICAL_STATUS" != "PASS" ]]; then
+
+                FINAL_VERIFICATION_REASON="Strict numerical mismatches detected"
+
+            else
+
+                FINAL_VERIFICATION_STATUS="PASS"
+
+                FINAL_EXIT_CODE=0
+
+                FINAL_VERIFICATION_REASON="All strict verification requirements satisfied"
+
+            fi
+
+            ;;
+
+
+        regression)
+
+            # Regression verification requires the candidate
+            # hardware to reproduce the established baseline.
+            #
+            # Existing strict numerical mismatches remain
+            # visible in the experimental results.
+            if [[ "$EQUIVALENCE_STATUS" == "PASS" ]]; then
+
+                FINAL_VERIFICATION_STATUS="PASS"
+
+                FINAL_EXIT_CODE=0
+
+                FINAL_VERIFICATION_REASON="Hardware baseline reproduced exactly"
+
+            else
+
+                FINAL_VERIFICATION_REASON="Hardware baseline equivalence failed"
+
+            fi
+
+            ;;
+
+
+        *)
+
+            fail "Invalid final verification mode: $VERIFICATION_MODE"
+
+            ;;
+
+    esac
+
+
+    # ------------------------------------------------------------------
+    # Display verification policy evaluation
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Verification mode:        $VERIFICATION_MODE"
+    echo "Strict numerical status: $STRICT_NUMERICAL_STATUS"
+    echo "Strict mismatches:        $STRICT_MISMATCHES"
+    echo "Hardware equivalence:    $EQUIVALENCE_STATUS"
+    echo "Equivalence mismatches:   $EQUIVALENCE_MISMATCHES"
+    echo "Equivalence rate:         $EQUIVALENCE_RATE%"
+
+    echo
+    echo "Final verification:      $FINAL_VERIFICATION_STATUS"
+    echo "Verification reason:     $FINAL_VERIFICATION_REASON"
+    echo "Final exit code:         $FINAL_EXIT_CODE"
+
+    echo
+    echo "================================================"
+    echo "Verification policy evaluation completed"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Finalize experiment execution metadata
+# ----------------------------------------------------------------------
+
+finalize_experiment_metadata() {
+
+    echo
+    echo "================================================"
+    echo "Experiment Metadata Finalization"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Record verification processing completion time
+    # ------------------------------------------------------------------
+
+    RUN_END_TIMESTAMP="$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+        || fail "Unable to determine experiment completion timestamp"
+
+
+    # ------------------------------------------------------------------
+    # Calculate verification processing duration
+    # ------------------------------------------------------------------
+
+    RUN_DURATION_SECONDS=$((SECONDS - RUN_START_SECONDS))
+
+    if (( RUN_DURATION_SECONDS < 0 )); then
+
+        fail "Invalid experiment execution duration"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display finalized timing metadata
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Start timestamp: $RUN_START_TIMESTAMP"
+    echo "End timestamp:   $RUN_END_TIMESTAMP"
+    echo "Duration:        $RUN_DURATION_SECONDS seconds"
+
+    echo
+    echo "================================================"
+    echo "PASS: Experiment metadata finalized"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Generate persistent verification reports
+# ----------------------------------------------------------------------
+
+generate_verification_reports() {
+
+    echo
+    echo "================================================"
+    echo "Persistent Verification Report Generation"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Define final report artifacts
+    # ------------------------------------------------------------------
+
+    TEXT_REPORT_FILE="$EXPORT_DIR/verification_report.txt"
+
+    JSON_REPORT_FILE="$EXPORT_DIR/verification_report.json"
+
+
+    # ------------------------------------------------------------------
+    # Prevent overwriting existing reports
+    # ------------------------------------------------------------------
+
+    if [[ -e "$TEXT_REPORT_FILE" || -L "$TEXT_REPORT_FILE" ]]; then
+
+        fail "Text verification report already exists"
+
+    fi
+
+    if [[ -e "$JSON_REPORT_FILE" || -L "$JSON_REPORT_FILE" ]]; then
+
+        fail "JSON verification report already exists"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Transfer source fingerprints to Python arguments
+    # ------------------------------------------------------------------
+
+    local source_arguments=()
+
+    local source_name
+
+    for source_name in "${!SOURCE_SHA256[@]}"; do
+
+        source_arguments+=(
+            "$source_name"
+            "${SOURCE_SHA256[$source_name]}"
+        )
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Transfer verification software fingerprints
+    # ------------------------------------------------------------------
+
+    local verification_arguments=()
+
+    local file_name
+
+    for file_name in "${!VERIFICATION_SHA256[@]}"; do
+
+        verification_arguments+=(
+            "$file_name"
+            "${VERIFICATION_SHA256[$file_name]}"
+        )
+
+    done
+
+
+    # ------------------------------------------------------------------
+    # Generate reports using Python
+    # ------------------------------------------------------------------
+
+    python3 - \
+        "$TEXT_REPORT_FILE" \
+        "$JSON_REPORT_FILE" \
+        "$RUN_ID" \
+        "$RUN_START_TIMESTAMP" \
+        "$RUN_END_TIMESTAMP" \
+        "$RUN_DURATION_SECONDS" \
+        "$VERIFICATION_MODE" \
+        "$GIT_COMMIT" \
+        "$GIT_BRANCH" \
+        "$GIT_WORKTREE_STATUS" \
+        "$PYTHON_VERSION" \
+        "$BASH_RUNTIME_VERSION" \
+        "$VIVADO_SIMULATOR_VERSION" \
+        "$LANES" \
+        "$EXPECTED_VECTORS" \
+        "$EXPECTED_OUTPUTS" \
+        "$STRICT_MATCHES" \
+        "$STRICT_MISMATCHES" \
+        "$STRICT_NUMERICAL_STATUS" \
+        "$ULP_SAMPLES" \
+        "$ULP_MAX" \
+        "$ULP_MEAN" \
+        "$ABSOLUTE_SAMPLES" \
+        "$ABSOLUTE_MAX" \
+        "$ABSOLUTE_MEAN" \
+        "$RELATIVE_SAMPLES" \
+        "$RELATIVE_MAX" \
+        "$RELATIVE_MEAN" \
+        "$EQUIVALENCE_COMPARISONS" \
+        "$EQUIVALENCE_MATCHES" \
+        "$EQUIVALENCE_MISMATCHES" \
+        "$EQUIVALENCE_RATE" \
+        "$EQUIVALENCE_STATUS" \
+        "$BASELINE_VECTOR_SHA256" \
+        "$BASELINE_ACTUAL_SHA256" \
+        "$WORKSPACE_DIR" \
+        "$EXPORT_DIR" \
+        "$EXPORTED_DATASET_COUNT" \
+        "$EXPORTED_LOG_COUNT" \
+        "$FINAL_VERIFICATION_STATUS" \
+        "$FINAL_VERIFICATION_REASON" \
+        "$FINAL_EXIT_CODE" \
+        "${#SOURCE_SHA256[@]}" \
+        "${#VERIFICATION_SHA256[@]}" \
+        "${source_arguments[@]}" \
+        "${verification_arguments[@]}" <<'PYTHON' \
+        || fail "Persistent verification report generation failed"
+
+import sys
+import json
+from pathlib import Path
+
+
+# ------------------------------------------------------------------
+# Extract report destination paths
+# ------------------------------------------------------------------
+
+args = iter(sys.argv[1:])
+
+try:
+
+    text_report = Path(next(args))
+    json_report = Path(next(args))
+
+
+    # --------------------------------------------------------------
+    # Construct the common experiment report
+    # --------------------------------------------------------------
+
+    report = {}
+
+    report["schema_version"] = 1
+
+    report["experiment"] = {
+        "run_id": next(args),
+        "start_timestamp_utc": next(args),
+        "end_timestamp_utc": next(args),
+        "processing_duration_seconds": int(next(args)),
+        "verification_mode": next(args)
+    }
+
+    report["repository"] = {
+        "commit": next(args),
+        "branch": next(args),
+        "working_tree": next(args)
+    }
+
+    report["environment"] = {
+        "python": next(args),
+        "bash": next(args),
+        "vivado_simulator": next(args)
+    }
+
+    report["configuration"] = {
+        "operator": "EXP",
+        "format": "FP16",
+        "lanes": int(next(args)),
+        "vectors": int(next(args)),
+        "outputs": int(next(args))
+    }
+
+    report["numerical_verification"] = {
+        "strict_matches": int(next(args)),
+        "strict_mismatches": int(next(args)),
+        "status": next(args)
+    }
+
+
+    # --------------------------------------------------------------
+    # Construct numerical accuracy metrics
+    # --------------------------------------------------------------
+
+    report["accuracy_metrics"] = {}
+
+    for metric_name in ("ulp", "absolute", "relative"):
+
+        samples = int(next(args))
+        maximum = float(next(args))
+        mean = float(next(args))
+
+        if metric_name == "ulp":
+
+            maximum = int(maximum)
+
+        report["accuracy_metrics"][metric_name] = {
+            "samples": samples,
+            "maximum": maximum,
+            "mean": mean
+        }
+
+
+    # --------------------------------------------------------------
+    # Construct hardware equivalence results
+    # --------------------------------------------------------------
+
+    report["hardware_equivalence"] = {
+        "comparisons": int(next(args)),
+        "matches": int(next(args)),
+        "mismatches": int(next(args)),
+        "rate_percent": float(next(args)),
+        "status": next(args)
+    }
+
+
+    # --------------------------------------------------------------
+    # Construct baseline fingerprint metadata
+    # --------------------------------------------------------------
+
+    report["fingerprints"] = {
+        "baseline": {
+            "vectors.txt": next(args),
+            "actual.txt": next(args)
+        },
+        "hdl_sources": {},
+        "verification_software": {}
+    }
+
+
+    # --------------------------------------------------------------
+    # Construct artifact metadata
+    # --------------------------------------------------------------
+
+    report["artifacts"] = {
+        "simulation_workspace": next(args),
+        "export_directory": next(args),
+        "datasets": int(next(args)),
+        "logs": int(next(args)),
+        "reports": 2
+    }
+
+    artifacts = report["artifacts"]
+
+    artifacts["total_files"] = (
+        artifacts["datasets"]
+        + artifacts["logs"]
+        + artifacts["reports"]
+    )
+
+
+    # --------------------------------------------------------------
+    # Construct final verification verdict
+    # --------------------------------------------------------------
+
+    report["verification_result"] = {
+        "status": next(args),
+        "reason": next(args),
+        "exit_code": int(next(args))
+    }
+
+
+    # --------------------------------------------------------------
+    # Collect HDL and verification software fingerprints
+    # --------------------------------------------------------------
+
+    source_count = int(next(args))
+    verification_count = int(next(args))
+
+    for index in range(source_count):
+
+        file_name = next(args)
+        fingerprint = next(args)
+
+        report["fingerprints"]["hdl_sources"][file_name] = fingerprint
+
+    for index in range(verification_count):
+
+        file_name = next(args)
+        fingerprint = next(args)
+
+        report["fingerprints"]["verification_software"][file_name] = (
+            fingerprint
+        )
+
+
+    # --------------------------------------------------------------
+    # Reject unexpected report arguments
+    # --------------------------------------------------------------
+
+    if next(args, None) is not None:
+
+        raise ValueError("Unexpected report generation arguments")
+
+
+    # --------------------------------------------------------------
+    # Calculate strict numerical match rate
+    # --------------------------------------------------------------
+
+    numerical = report["numerical_verification"]
+
+    total_outputs = report["configuration"]["outputs"]
+
+    numerical["match_rate_percent"] = (
+        numerical["strict_matches"] / total_outputs
+    ) * 100.0
+
+
+    # --------------------------------------------------------------
+    # Generate the machine-readable JSON report
+    # --------------------------------------------------------------
+
+    with json_report.open(
+        "x",
+        encoding="utf-8"
+    ) as output:
+
+        json.dump(
+            report,
+            output,
+            indent=4,
+            allow_nan=False
+        )
+
+        output.write("\n")
+
+
+    # --------------------------------------------------------------
+    # Construct the human-readable report
+    # --------------------------------------------------------------
+
+    def write_section(output, section_name, values):
+
+        output.write("\n")
+        output.write("=" * 64 + "\n")
+        output.write(section_name + "\n")
+        output.write("=" * 64 + "\n")
+
+        for key, value in values.items():
+
+            label = key.replace("_", " ").capitalize()
+
+            if isinstance(value, dict):
+
+                output.write(f"\n{label}:\n")
+
+                for subkey, subvalue in value.items():
+
+                    output.write(f"    {subkey}: {subvalue}\n")
+
+            else:
+
+                output.write(f"{label}: {value}\n")
+
+
+    # --------------------------------------------------------------
+    # Generate the human-readable text report
+    # --------------------------------------------------------------
+
+    with text_report.open(
+        "x",
+        encoding="utf-8"
+    ) as output:
+
+        output.write("=" * 64 + "\n")
+        output.write("EXP FP16 - Final Verification Report\n")
+        output.write("=" * 64 + "\n")
+
+        output.write(
+            f"Schema version: {report['schema_version']}\n"
+        )
+
+        sections = (
+            ("Experiment", "experiment"),
+            ("Repository", "repository"),
+            ("Execution Environment", "environment"),
+            ("Hardware Configuration", "configuration"),
+            ("Numerical Verification", "numerical_verification"),
+            ("Numerical Accuracy Metrics", "accuracy_metrics"),
+            ("Hardware Output Equivalence", "hardware_equivalence"),
+            ("Experiment Fingerprints", "fingerprints"),
+            ("Verification Artifacts", "artifacts"),
+            ("Final Verification Result", "verification_result")
+        )
+
+        for section_name, section_key in sections:
+
+            write_section(
+                output,
+                section_name,
+                report[section_key]
+            )
+
+        output.write("\n" + "=" * 64 + "\n")
+
+
+    print(f"Generated JSON report: {json_report}")
+    print(f"Generated text report: {text_report}")
+
+except (
+    OSError,
+    ValueError,
+    StopIteration,
+    ZeroDivisionError,
+    OverflowError
+) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+
+    # ------------------------------------------------------------------
+    # Validate generated report artifacts
+    # ------------------------------------------------------------------
+
+    require_file "$TEXT_REPORT_FILE"
+
+    require_file "$JSON_REPORT_FILE"
+
+    if [[ ! -s "$TEXT_REPORT_FILE" ||
+          ! -s "$JSON_REPORT_FILE" ]]; then
+
+        fail "Generated verification report is empty"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Report successful file generation
+    # ------------------------------------------------------------------
+
+    echo
+    echo "================================================"
+    echo "PASS: Persistent verification reports generated"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Validate persistent verification reports
+# ----------------------------------------------------------------------
+
+validate_verification_reports() {
+
+    echo
+    echo "================================================"
+    echo "Persistent Verification Report Validation"
+    echo "================================================"
+
+    require_file "$TEXT_REPORT_FILE"
+
+    require_file "$JSON_REPORT_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Validate report consistency
+    # ------------------------------------------------------------------
+
+    python3 - \
+        "$TEXT_REPORT_FILE" \
+        "$JSON_REPORT_FILE" \
+        "$RUN_ID" \
+        "$VERIFICATION_MODE" \
+        "$STRICT_MISMATCHES" \
+        "$EQUIVALENCE_MISMATCHES" \
+        "$FINAL_VERIFICATION_STATUS" \
+        "$FINAL_EXIT_CODE" <<'PYTHON' \
+        || fail "Persistent verification report validation failed"
+
+import sys
+import json
+import re
+import math
+from pathlib import Path
+
+text_report = Path(sys.argv[1])
+json_report = Path(sys.argv[2])
+
+expected_run_id = sys.argv[3]
+expected_mode = sys.argv[4]
+expected_strict_mismatches = int(sys.argv[5])
+expected_equivalence_mismatches = int(sys.argv[6])
+expected_status = sys.argv[7]
+expected_exit_code = int(sys.argv[8])
+
+try:
+
+    # --------------------------------------------------------------
+    # Read the generated reports
+    # --------------------------------------------------------------
+
+    report = json.loads(
+        json_report.read_text(encoding="utf-8")
+    )
+
+    text = text_report.read_text(encoding="utf-8")
+
+
+    # --------------------------------------------------------------
+    # Validate report schema and experiment identity
+    # --------------------------------------------------------------
+
+    if report["schema_version"] != 1:
+
+        raise ValueError("Unsupported report schema")
+
+    if report["experiment"]["run_id"] != expected_run_id:
+
+        raise ValueError("Incorrect report run identifier")
+
+    if report["experiment"]["verification_mode"] != expected_mode:
+
+        raise ValueError("Incorrect report verification mode")
+
+    print("PASS: Report identity validated")
+
+
+    # --------------------------------------------------------------
+    # Validate numerical verification counters
+    # --------------------------------------------------------------
+
+    configuration = report["configuration"]
+
+    numerical = report["numerical_verification"]
+
+    outputs = configuration["outputs"]
+
+    if outputs != configuration["vectors"] * configuration["lanes"]:
+
+        raise ValueError("Inconsistent report dataset dimensions")
+
+    if numerical["strict_mismatches"] != expected_strict_mismatches:
+
+        raise ValueError("Incorrect reported strict mismatch count")
+
+    if numerical["strict_matches"] + numerical["strict_mismatches"] != outputs:
+
+        raise ValueError("Inconsistent numerical report counters")
+
+    print("PASS: Numerical report counters validated")
+
+
+    # --------------------------------------------------------------
+    # Validate equivalence counters
+    # --------------------------------------------------------------
+
+    equivalence = report["hardware_equivalence"]
+
+    if equivalence["comparisons"] != outputs:
+
+        raise ValueError("Incorrect equivalence comparison count")
+
+    if equivalence["mismatches"] != expected_equivalence_mismatches:
+
+        raise ValueError("Incorrect reported equivalence mismatch count")
+
+    if equivalence["matches"] + equivalence["mismatches"] != outputs:
+
+        raise ValueError("Inconsistent equivalence report counters")
+
+    print("PASS: Equivalence report counters validated")
+
+
+    # --------------------------------------------------------------
+    # Validate numerical accuracy metric representations
+    # --------------------------------------------------------------
+
+    for metric_name in ("ulp", "absolute", "relative"):
+
+        metric = report["accuracy_metrics"][metric_name]
+
+        if not 0 < metric["samples"] <= outputs:
+
+            raise ValueError(f"Invalid sample count: {metric_name}")
+
+        if not math.isfinite(metric["maximum"]):
+
+            raise ValueError(f"Invalid maximum: {metric_name}")
+
+        if not math.isfinite(metric["mean"]):
+
+            raise ValueError(f"Invalid mean: {metric_name}")
+
+        if not 0 <= metric["mean"] <= metric["maximum"]:
+
+            raise ValueError(f"Inconsistent metric values: {metric_name}")
+
+    print("PASS: Numerical report metrics validated")
+
+
+    # --------------------------------------------------------------
+    # Validate all SHA-256 fingerprint representations
+    # --------------------------------------------------------------
+
+    fingerprint_groups = (
+        ("baseline", 2),
+        ("hdl_sources", 5),
+        ("verification_software", 4)
+    )
+
+    for group_name, expected_count in fingerprint_groups:
+
+        fingerprints = report["fingerprints"][group_name]
+
+        if len(fingerprints) != expected_count:
+
+            raise ValueError(
+                f"Incorrect fingerprint count: {group_name}"
+            )
+
+        for file_name, fingerprint in fingerprints.items():
+
+            if not re.fullmatch(r"[0-9a-f]{64}", fingerprint):
+
+                raise ValueError(
+                    f"Invalid SHA-256 fingerprint: {file_name}"
+                )
+
+    print("PASS: Report fingerprints validated")
+
+
+    # --------------------------------------------------------------
+    # Validate final verification result
+    # --------------------------------------------------------------
+
+    result = report["verification_result"]
+
+    if result["status"] != expected_status:
+
+        raise ValueError("Incorrect final verification status")
+
+    if result["exit_code"] != expected_exit_code:
+
+        raise ValueError("Incorrect final verification exit code")
+
+
+    # Independently evaluate the verification policy.
+    policy_pass = expected_equivalence_mismatches == 0
+
+    if expected_mode == "strict":
+
+        policy_pass = (
+            policy_pass
+            and expected_strict_mismatches == 0
+        )
+
+    elif expected_mode != "regression":
+
+        raise ValueError("Unsupported verification mode")
+
+    calculated_status = "PASS" if policy_pass else "FAIL"
+
+    calculated_exit_code = 0 if policy_pass else 1
+
+    if result["status"] != calculated_status:
+
+        raise ValueError("Final status contradicts verification policy")
+
+    if result["exit_code"] != calculated_exit_code:
+
+        raise ValueError("Exit code contradicts verification policy")
+
+    print("PASS: Final verification policy validated")
+
+
+    # --------------------------------------------------------------
+    # Validate essential text report information
+    # --------------------------------------------------------------
+
+    text_lines = set(text.splitlines())
+
+    expected_lines = (
+        f"Run id: {expected_run_id}",
+        f"Verification mode: {expected_mode}",
+        f"Strict mismatches: {expected_strict_mismatches}",
+        f"Mismatches: {expected_equivalence_mismatches}",
+        f"Status: {expected_status}",
+        f"Exit code: {expected_exit_code}"
+    )
+
+    for expected_line in expected_lines:
+
+        if expected_line not in text_lines:
+
+            raise ValueError(
+                f"Missing expected text report line: {expected_line}"
+            )
+
+    print("PASS: Essential text report information validated")
+
+
+    # --------------------------------------------------------------
+    # Validate exported artifact count
+    # --------------------------------------------------------------
+
+    artifacts = report["artifacts"]
+
+    export_directory = Path(artifacts["export_directory"])
+
+    actual_file_count = 0
+
+    for artifact_path in export_directory.rglob("*"):
+
+        if artifact_path.is_file():
+
+            actual_file_count += 1
+
+    if actual_file_count != artifacts["total_files"]:
+
+        raise ValueError(
+            f"Incorrect artifact count: {actual_file_count}"
+        )
+
+    print("PASS: Exported artifact count validated")
+
+    print()
+    print(f"Validated report files: 2")
+    print(f"Total experiment files: {actual_file_count}")
+
+except (
+    OSError,
+    ValueError,
+    KeyError,
+    TypeError
+) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+
+    # ------------------------------------------------------------------
+    # Update final artifact count
+    # ------------------------------------------------------------------
+
+    EXPORTED_REPORT_COUNT=2
+
+    EXPORTED_ARTIFACT_COUNT=$((
+
+        EXPORTED_DATASET_COUNT
+        + EXPORTED_LOG_COUNT
+        + EXPORTED_REPORT_COUNT
+
+    ))
+
+
+    # ------------------------------------------------------------------
+    # Display final report validation status
+    # ------------------------------------------------------------------
+
+    echo
+    echo "Text report: $TEXT_REPORT_FILE"
+    echo "JSON report: $JSON_REPORT_FILE"
+    echo "Total exported artifacts: $EXPORTED_ARTIFACT_COUNT"
+
+    echo
+    echo "================================================"
+    echo "PASS: Persistent verification reports validated"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Terminate the runner using the evaluated verification result
+# ----------------------------------------------------------------------
+
+finish_verification() {
+
+    echo
+    echo "================================================"
+    echo "EXP Verification Runner Completed"
+    echo "================================================"
+
+    echo "Verification run ID: $RUN_ID"
+    echo "Verification mode:   $VERIFICATION_MODE"
+    echo "Final status:        $FINAL_VERIFICATION_STATUS"
+    echo "Exit code:           $FINAL_EXIT_CODE"
+
+    echo
+    echo "Experimental artifacts:"
+    echo "$EXPORT_DIR"
+
+    echo
+    echo "Exported artifacts: $EXPORTED_ARTIFACT_COUNT"
+
+    echo
+    echo "Human-readable verification report:"
+    echo "$TEXT_REPORT_FILE"
+
+    echo
+    echo "Machine-readable verification report:"
+    echo "$JSON_REPORT_FILE"    
+
+    echo
+    echo "================================================"
+
+    # Propagate the final verification policy result
+    # to the invoking shell or automation system.
+    exit "$FINAL_EXIT_CODE"
+}
+
+
+# ======================================================================
+# Main EXP verification execution pipeline
+# ======================================================================
+
+main() {
+
+    # ------------------------------------------------------------------
+    # Parse verification runner command-line arguments
+    # ------------------------------------------------------------------
+
+    parse_arguments "$@"
+
+    initialize_experiment_metadata
+
+
+    # ------------------------------------------------------------------
+    # Verification configuration report
+    # ------------------------------------------------------------------
+
+    echo "================================================"
+    echo "EXP FP16 - XSim Verification Configuration"
+    echo "================================================"
+
+    echo "Verification mode:      $VERIFICATION_MODE"
+    echo "Verification directory: $VERIFY_DIR"
+    echo "EXP directory:          $EXP_DIR"
+    echo "RTL directory:          $RTL_DIR"
+    echo "Testbench directory:    $TB_DIR"
+    echo "Baseline directory:     $BASELINE_DIR"
+    echo "Build directory:        $BUILD_DIR"
+    echo "Log directory:          $LOG_DIR"
+    echo "Vivado binary path:     $VIVADO_BIN"
+    echo "Workspace root:         $WORKSPACE_ROOT"
+
+    echo "------------------------------------------------"
+
+    echo "Hardware lanes:         $LANES"
+    echo "Expected vectors:       $EXPECTED_VECTORS"
+    echo "Expected outputs:       $EXPECTED_OUTPUTS"
+
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Execute environment validation
+    # ------------------------------------------------------------------
+
+    validate_environment
+
+    collect_repository_metadata
+
+    collect_baseline_fingerprints
+
+    collect_verification_fingerprints
+
+
+    # ------------------------------------------------------------------
+    # Prepare isolated simulation workspace
+    # ------------------------------------------------------------------
+
+    prepare_workspace
+
+
+    # ------------------------------------------------------------------
+    # Prepare RTL and testbench sources
+    # ------------------------------------------------------------------
+
+    prepare_sources
+
+    collect_source_fingerprints
+
+
+    # ------------------------------------------------------------------
+    # Validate Windows interoperability
+    # ------------------------------------------------------------------
+
+    validate_windows_interoperability
+
+
+    # ------------------------------------------------------------------
+    # Generate numerical reference vectors
+    # ------------------------------------------------------------------
+
+    generate_vectors
+
+
+    # ------------------------------------------------------------------
+    # Verify stimulus equivalence against the GHDL baseline
+    # ------------------------------------------------------------------
+
+    validate_stimulus_equivalence
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated reference vector structure
+    # ------------------------------------------------------------------
+
+    validate_vector_structure
+
+
+    # ------------------------------------------------------------------
+    # Prepare simulation logging
+    # ------------------------------------------------------------------
+
+    prepare_logging
+
+
+    # ------------------------------------------------------------------
+    # Compile mixed-language hardware sources
+    # ------------------------------------------------------------------
+
+    compile_sources
+
+
+    # ------------------------------------------------------------------
+    # Elaborate all verification testbenches
+    # ------------------------------------------------------------------
+
+    elaborate_testbenches
+
+    collect_simulator_metadata
+
+
+    # ------------------------------------------------------------------
+    # Execute and validate scalar and parallel smoke tests
+    # ------------------------------------------------------------------
+
+    run_smoke_tests
+
+
+    # ------------------------------------------------------------------
+    # Execute exhaustive numerical simulation
+    # ------------------------------------------------------------------
+
+    run_exhaustive_simulation
+
+
+    # ------------------------------------------------------------------
+    # Validate the generated hardware output structure
+    # ------------------------------------------------------------------
+
+    validate_hardware_output_structure
+
+
+    # ------------------------------------------------------------------
+    # Validate the exhaustive numerical verification summary
+    # ------------------------------------------------------------------
+
+    validate_exhaustive_summary
+
+
+    # ------------------------------------------------------------------
+    # Classify the exhaustive simulation result
+    # ------------------------------------------------------------------
+
+    classify_exhaustive_result
+
+
+    # ------------------------------------------------------------------
+    # Execute independent Python numerical analysis
+    # ------------------------------------------------------------------
+
+    run_numerical_analysis
+
+
+    # ------------------------------------------------------------------
+    # Validate numerical analysis artifacts
+    # ------------------------------------------------------------------
+
+    validate_analysis_artifacts
+
+
+    # ------------------------------------------------------------------
+    # Validate independent numerical summary consistency
+    # ------------------------------------------------------------------
+
+    validate_analysis_summary
+
+
+    # ------------------------------------------------------------------
+    # Validate detailed numerical failure records
+    # ------------------------------------------------------------------
+
+    validate_failure_report
+
+    collect_numerical_metrics
+
+
+    # ------------------------------------------------------------------
+    # Execute bit-exact GHDL-XSim hardware output equivalence
+    # ------------------------------------------------------------------
+
+    run_output_equivalence
+
+
+    # ------------------------------------------------------------------
+    # Validate hardware output equivalence verification results
+    # ------------------------------------------------------------------
+
+    validate_equivalence_report
+
+
+    # ------------------------------------------------------------------
+    # Export validated verification artifacts into the repository
+    # ------------------------------------------------------------------
+
+    export_verification_artifacts
+
+
+    # ------------------------------------------------------------------
+    # Evaluate the selected verification policy
+    # ------------------------------------------------------------------
+
+    evaluate_verification_policy
+
+
+    # ------------------------------------------------------------------
+    # Finalize experiment execution metadata
+    # ------------------------------------------------------------------
+
+    finalize_experiment_metadata
+
+
+    # ------------------------------------------------------------------
+    # Generate persistent verification reports
+    # ------------------------------------------------------------------
+
+    generate_verification_reports
+
+
+    # ------------------------------------------------------------------
+    # Validate persistent verification reports
+    # ------------------------------------------------------------------
+
+    validate_verification_reports
+
+
+    # ------------------------------------------------------------------
+    # Terminate using the final verification result
+    # ------------------------------------------------------------------
+
+    finish_verification
+}
+
+
+# ======================================================================
+# Direct execution guard
+# ======================================================================
+
+# Execute the complete verification pipeline only when this script
+# is invoked directly.
+#
+# When the script is sourced by an isolated testing process, load its
+# configuration variables and function definitions without starting
+# Vivado simulation.
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+
+    main "$@"
+
+fi
