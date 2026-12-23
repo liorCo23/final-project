@@ -1,10 +1,30 @@
-# ==================================================
+# ======================================================================
+# Final Project - Git Attributes
+# ======================================================================
+
+
+# ----------------------------------------------------------------------
+# Default text file handling
+# ----------------------------------------------------------------------
+
+* text=auto
+
+
+# ======================================================================
 # GitHub Linguist language detection
-# ==================================================
+# ======================================================================
 
 # VHDL
 *.vhd  linguist-detectable=true linguist-language=VHDL
 *.vhdl linguist-detectable=true linguist-language=VHDL
+
+# Verilog
+*.v    linguist-detectable=true linguist-language=Verilog
+*.vh   linguist-detectable=true linguist-language=Verilog
+
+# SystemVerilog
+*.sv   linguist-detectable=true linguist-language=SystemVerilog
+*.svh  linguist-detectable=true linguist-language=SystemVerilog
 
 # Tcl
 *.tcl linguist-documentation=false linguist-detectable=true linguist-language=Tcl
@@ -14,3 +34,98 @@
 
 # Shell
 *.sh linguist-documentation=false linguist-detectable=true linguist-language=Shell
+
+
+# ======================================================================
+# Cross-platform line-ending normalization
+# ======================================================================
+
+
+# ----------------------------------------------------------------------
+# Hardware description languages
+# ----------------------------------------------------------------------
+
+*.vhd  text eol=lf
+*.vhdl text eol=lf
+
+*.v    text eol=lf
+*.vh   text eol=lf
+
+*.sv   text eol=lf
+*.svh  text eol=lf
+
+
+# ----------------------------------------------------------------------
+# Verification and automation scripts
+# ----------------------------------------------------------------------
+
+*.py   text eol=lf
+*.sh   text eol=lf
+*.tcl  text eol=lf
+
+# Windows command scripts
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
+
+# ----------------------------------------------------------------------
+# Vivado configuration, constraints, and reports
+# ----------------------------------------------------------------------
+
+*.wcfg text eol=lf
+*.xdc  text eol=lf
+*.xpr  text eol=lf
+*.rpt  text eol=lf
+
+
+# ----------------------------------------------------------------------
+# Documentation and configuration files
+# ----------------------------------------------------------------------
+
+*.md   text eol=lf
+*.txt  text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml  text eol=lf
+*.xml  text eol=lf
+*.csv  text eol=lf
+*.tsv  text eol=lf
+*.mmd  text eol=lf
+
+.gitignore     text eol=lf
+.gitattributes text eol=lf
+
+
+# ======================================================================
+# Binary file handling
+# ======================================================================
+
+
+# ----------------------------------------------------------------------
+# Images and diagrams
+# ----------------------------------------------------------------------
+
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+
+
+# ----------------------------------------------------------------------
+# Documents and presentations
+# ----------------------------------------------------------------------
+
+*.pdf  binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.zip  binary
+
+
+# ----------------------------------------------------------------------
+# Vivado binary artifacts
+# ----------------------------------------------------------------------
+
+*.wdb  binary
+*.dcp  binary
+*.bit  binary

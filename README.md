@@ -288,8 +288,24 @@ Verilog / SystemVerilog wrapper
 
 VHDL-to-Verilog translation is not part of the planned integration flow.
 
-GHDL will initially be used for independent VHDL module verification,
-followed by mixed-language verification in Xcelium.
+### Current Mixed-Language Verification Environment
+
+The initial FP16 exponential implementation was independently
+verified using GHDL.
+
+AMD Vivado XSim 2024.2 is currently used for local mixed-language
+simulation, combining FloPoCo-generated VHDL arithmetic cores
+with SystemVerilog wrappers and self-checking testbenches.
+
+The original GHDL implementation is retained as a hardware
+verification baseline.
+
+Bit-exact equivalence between GHDL and XSim has been established
+across 65,584 EXP output comparisons.
+
+Cadence Xcelium remains a planned environment for additional
+mixed-language verification and accelerator-level integration,
+subject to available laboratory resources.
 
 ---
 
@@ -389,6 +405,7 @@ numerical accuracy and hardware implementation cost.
 | GTKWave | Waveform inspection and debugging |
 | Cadence Xcelium | Mixed-language and accelerator-level simulation |
 | AMD Vivado (verified local installation) | FPGA synthesis, implementation, timing analysis, resource utilization and power estimation |
+| AMD Vivado XSim 2024.2 | Local mixed-language RTL simulation and functional verification |
 | FPGA | Hardware evaluation and experimental validation |
 | ASIC (optional) | Technology-specific synthesis and physical implementation |
 
@@ -566,17 +583,70 @@ of the available EDA tools and project requirements.
 
 ### FP16 Arithmetic Library
 
-| Arithmetic Unit | Last Recorded Status |
+| Arithmetic Unit | Current Development Status |
 |---|---|
-| EXP | FloPoCo core generated |
-| LN | Development planned |
-| ADD | Development planned |
-| SUB | Development planned |
-| DIV | Development planned |
+| [EXP](arithmetic/exp/) | RTL implementation and exhaustive functional verification completed; strict numerical mismatches remain |
+| [LN](arithmetic/ln/) | Development planned |
+| [ADD](arithmetic/add/) | Development planned |
+| [SUB](arithmetic/sub/) | Development planned |
+| [DIV](arithmetic/div/) | Development planned |
 
-Detailed technical progress and verification results will be
-maintained within the corresponding module documentation.
+#### FP16 Exponential Verification Milestone
 
+The initial FP16 exponential implementation includes:
+
+- FloPoCo-generated combinational VHDL arithmetic core.
+- Parameterized SystemVerilog parallel wrapper.
+- Scalar, parallel and exhaustive self-checking testbenches.
+- Exhaustive coverage of all 65,536 binary16 input encodings
+  across the eight hardware lanes collectively.
+- Independent Python numerical reference and analysis.
+- Automated mixed-language XSim verification.
+- Bit-exact GHDL–XSim output equivalence.
+- Strict and regression verification policies.
+- Configurable terminal verbosity and concise verification stage reporting.
+- Detailed scalar and parallel smoke-test vector presentation.
+- Grouped exhaustive numerical failure presentation.
+- Consolidated diagnostic logging with safe redundant log cleanup.
+- Shared arithmetic verification libraries.
+- Sequential, operator-specific experiment identification.
+- Persistent experiment sequence counters and concurrent allocation protection.
+- Byte-exact numerical dataset reproducibility across verification configurations.
+- Isolated simulation workspaces and experiment history preservation.
+- Source and baseline SHA-256 fingerprints.
+- Persistent text and JSON verification reports.
+- Automated verification software unit and integration tests.
+
+| Verification Metric | Recorded Result |
+|---|---:|
+| Test vectors | 8,198 |
+| Output comparisons | 65,584 |
+| Strict numerical matches | 63,789 |
+| Strict numerical mismatches | 1,795 |
+| Strict numerical match rate | 97.263% |
+| Maximum observed finite ULP distance | 1 |
+| GHDL–XSim output equivalence | 100% |
+| Passing automated software tests | 167 |
+| Persistent artifacts per completed experiment | 6 |
+| Consolidated diagnostic logs per completed experiment | 1 |
+
+The current implementation reproduces the original hardware
+baseline exactly. However, strict correctly rounded numerical
+agreement remains unmet for some inputs.
+
+These results establish a functional verification baseline,
+not a formal accuracy guarantee or completed PPA evaluation.
+
+See the [EXP module documentation](arithmetic/exp/README.md)
+and the [detailed verification report](arithmetic/exp/verify/README.md).
+
+#### Next Development Activities
+
+- Evaluate opportunities for improving EXP numerical accuracy.
+- Extend the shared verification infrastructure to additional arithmetic units.
+- Develop and verify the remaining FP16 arithmetic units.
+- Perform hardware synthesis and implementation benchmarking.
+- Evaluate numerical accuracy, resource utilization, power and performance trade-offs.
 ### Numerical Conversion and Integration
 
 - [ ] Analyze TR-PTQ numerical interfaces.
@@ -611,6 +681,7 @@ The repository will evolve throughout the project.
 ```text
 final-project/
 ├── arithmetic/
+│   ├── common/
 │   ├── add/
 │   ├── div/
 │   ├── exp/
@@ -646,6 +717,8 @@ module/
 ├── rtl/
 ├── tb/
 ├── sim/
+├── verify/
+├── docs/
 └── README.md
 ```
 
