@@ -132,3 +132,4 @@ testbenches and verification policies.
 
 - [Arithmetic library overview](../README.md)
 - [EXP verification infrastructure](../exp/verify/README.md)
+- [Shared infrastructure diagrams](docs/diagrams/)
