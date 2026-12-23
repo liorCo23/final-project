@@ -220,8 +220,13 @@ module tb_exp_fp16;
             //   %h - hexadecimal representation
 
             $fatal(1,
-                "FAIL: %s | Expected=%h | Actual=%h",
-                test_name, expected_bits, R);
+                "FAIL: EXP scalar | Test=%s | Input=%04h | Expected=%04h | Actual=%04h | Error=%0d",
+                test_name,
+                input_bits,
+                expected_bits,
+                R,
+                error
+            );
 
         end
 
@@ -233,7 +238,21 @@ module tb_exp_fp16;
         // Execution reaches this statement if the assertion passes.
         // $display prints a message to the simulator console.
 
-        $display("PASS: %s", test_name);
+        //$display("PASS: %s", test_name);
+
+        // Display the complete successful directed test result.
+        //
+        // Input, expected and actual values are raw FP16 encodings.
+        // Error represents the absolute encoding distance.
+
+        $display(
+            "PASS: EXP scalar | Test=%s | Input=%04h | Expected=%04h | Actual=%04h | Error=%0d",
+            test_name,
+            input_bits,
+            expected_bits,
+            R,
+            error
+        );
 
     endtask
 

@@ -35,6 +35,18 @@ VERIFY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Locate the root directory of the EXP arithmetic operator.
 EXP_DIR="$(cd "$VERIFY_DIR/.." && pwd)"
 
+# Locate the shared arithmetic library directory.
+ARITHMETIC_DIR="$(cd "$EXP_DIR/.." && pwd)"
+
+# Define the shared verification infrastructure directory.
+COMMON_VERIFY_DIR="$ARITHMETIC_DIR/common/verify"
+
+# ----------------------------------------------------------------------
+# Verification experiment identity
+# ----------------------------------------------------------------------
+
+EXPERIMENT_UNIT="exp"
+
 # Define the RTL and testbench source directories.
 RTL_DIR="$EXP_DIR/rtl"
 TB_DIR="$EXP_DIR/tb"
@@ -98,18 +110,73 @@ VERIFICATION_MODE="strict"
 
 
 # ----------------------------------------------------------------------
-# Error handling and validation functions
+# Default terminal verbosity
 # ----------------------------------------------------------------------
 
-# Display an infrastructure or configuration error and terminate
-# the verification runner with exit code 2.
-fail() {
-    local message="$1"
+# Supported verbosity levels:
+#
+#   quiet   - Essential verification results and errors.
+#
+#   normal  - Concise stage summaries and numerical results.
+#
+#   verbose - Complete verification diagnostic output.
 
-    echo "ERROR: $message" >&2
+VERBOSITY="normal"
+
+
+# ----------------------------------------------------------------------
+# Default exhaustive failure display configuration
+# ----------------------------------------------------------------------
+
+# Maximum number of distinct failing vectors displayed
+# during normal terminal presentation.
+#
+# Supported values:
+#   0      - Display aggregate failure statistics only.
+#   N      - Display the first N failing vectors.
+#   all    - Display every failing vector.
+
+FAILURE_DISPLAY_LIMIT="20"
+
+
+# ----------------------------------------------------------------------
+# Load shared arithmetic verification infrastructure
+# ----------------------------------------------------------------------
+
+# Make the shared infrastructure validation functions available
+# within the current Bash execution environment.
+
+if ! source "$COMMON_VERIFY_DIR/checks.sh"; then
+
+    echo "ERROR: Unable to load shared verification checks" >&2
 
     exit 2
-}
+
+fi
+
+
+# ----------------------------------------------------------------------
+# Load shared verification logging infrastructure
+# ----------------------------------------------------------------------
+
+if ! source "$COMMON_VERIFY_DIR/logging.sh"; then
+
+    fail "Unable to load shared verification logging infrastructure"
+
+fi
+
+
+# ----------------------------------------------------------------------
+# Load shared verification experiment management
+# ----------------------------------------------------------------------
+
+if ! source "$COMMON_VERIFY_DIR/experiments.sh"; then
+
+    echo "ERROR: Unable to load shared experiment management library" >&2
+
+    exit 2
+
+fi
 
 
 # ----------------------------------------------------------------------
@@ -124,7 +191,7 @@ EXP FP16 - Automated XSim Verification
 
 Usage:
 
-    run_xsim.sh [--mode MODE]
+    run_xsim.sh [--mode MODE] [--verbosity LEVEL] [--failure-limit LIMIT]
     run_xsim.sh --help
 
 Verification modes:
@@ -146,6 +213,41 @@ Default mode:
 
     strict
 
+Verbosity levels:
+
+    quiet
+        Display essential verification results and errors.
+
+    normal
+        Display concise verification stage summaries
+        and numerical verification results.
+
+    verbose
+        Display complete verification diagnostic output.
+
+Default verbosity:
+
+    normal
+
+Failure display limit:
+
+    N
+        Display the first N failing vectors.
+
+    0
+        Display aggregate failure statistics only.
+
+    all
+        Display every failing vector.
+
+    Default in normal mode: 20
+    Default in verbose mode: all
+
+    Quiet mode suppresses detailed failure presentation.
+
+    The failure display limit does not affect numerical
+    verification, stored failure records or final status.
+
 Exit codes:
 
     0   Selected verification policy satisfied
@@ -160,6 +262,18 @@ Examples:
 
     ./run_xsim.sh --mode regression
 
+    ./run_xsim.sh --verbosity quiet
+
+    ./run_xsim.sh --mode regression --verbosity normal
+
+    ./run_xsim.sh --mode strict --verbosity verbose
+
+    ./run_xsim.sh --mode regression --failure-limit 5
+
+    ./run_xsim.sh --mode regression --failure-limit 0
+
+    ./run_xsim.sh --mode regression --failure-limit all
+
 USAGE
 }
 
@@ -173,6 +287,16 @@ parse_arguments() {
     # Track whether a verification mode has already
     # been explicitly supplied.
     local mode_supplied=0
+
+    # Track whether terminal verbosity has already been
+    # explicitly supplied.
+
+    local verbosity_supplied=0
+
+    # Track whether the failure display limit has already
+    # been explicitly configured.
+
+    local failure_limit_supplied=0
 
 
     # ------------------------------------------------------------------
@@ -229,6 +353,106 @@ parse_arguments() {
                 ;;
 
 
+            --verbosity)
+
+                # Require a verbosity value following
+                # the command-line option.
+
+                if (( $# < 2 )); then
+
+                    fail "Missing verbosity level after --verbosity"
+
+                fi
+
+
+                # Reject multiple explicit verbosity selections.
+
+                if (( verbosity_supplied != 0 )); then
+
+                    fail "Verbosity specified more than once"
+
+                fi
+
+
+                # Validate the requested terminal output policy.
+
+                case "$2" in
+
+                    quiet|normal|verbose)
+
+                        VERBOSITY="$2"
+
+                        ;;
+
+                    *)
+
+                        fail "Unsupported verbosity level: $2"
+
+                        ;;
+
+                esac
+
+
+                # Record explicit verbosity selection.
+
+                verbosity_supplied=1
+
+
+                # Consume both the option and its value.
+
+                shift 2
+
+                ;;
+
+            --failure-limit)
+
+                # Require a value following the option.
+
+                if (( $# < 2 )); then
+
+                    fail "Missing failure display limit after --failure-limit"
+
+                fi
+
+
+                # Reject duplicate explicit configuration.
+
+                if (( failure_limit_supplied != 0 )); then
+
+                    fail "Failure display limit specified more than once"
+
+                fi
+
+
+                # Accept either the special value 'all'
+                # or a nonnegative integer.
+                #
+                # Limit numerical representations to nine
+                # digits, consistently with the Python utility.
+
+                if [[ "$2" == "all" ||
+                      "$2" =~ ^[0-9]{1,9}$ ]]; then
+
+                    FAILURE_DISPLAY_LIMIT="$2"
+
+                else
+
+                    fail "Unsupported failure display limit: $2"
+
+                fi
+
+
+                # Record explicit configuration.
+
+                failure_limit_supplied=1
+
+
+                # Consume the option and its value.
+
+                shift 2
+
+                ;;
+
             --help|-h)
 
                 # Display usage without executing
@@ -249,6 +473,23 @@ parse_arguments() {
         esac
 
     done
+
+    # ------------------------------------------------------------------
+    # Resolve the default failure display limit
+    # ------------------------------------------------------------------
+
+    # Verbose mode displays every failing vector unless
+    # an explicit failure display limit was supplied.
+    #
+    # Resolve this after parsing all arguments so that
+    # argument ordering cannot affect the configuration.
+
+    if (( failure_limit_supplied == 0 )) &&
+       [[ "$VERBOSITY" == "verbose" ]]; then
+
+        FAILURE_DISPLAY_LIMIT="all"
+
+    fi
 }
 
 
@@ -652,6 +893,10 @@ collect_verification_fingerprints() {
         "vectors.py"
         "analyze.py"
         "compare_outputs.py"
+        "../../common/verify/checks.sh"
+        "../../common/verify/logging.sh"
+        "../../common/verify/present_failures.py"
+        "../../common/verify/experiments.sh"
     )
 
 
@@ -717,44 +962,6 @@ collect_verification_fingerprints() {
 }
 
 
-# Verify that a required system command is available.
-require_command() {
-    local command_name="$1"
-
-    # command -v searches for a command in the current environment.
-    # Suppress its output because only the exit status is needed.
-    if ! command -v "$command_name" >/dev/null 2>&1; then
-
-        fail "Required command not found: $command_name"
-
-    fi
-
-    echo "PASS: Required command found: $command_name"
-}
-
-
-# Verify that a required file exists and is readable.
-require_file() {
-    local file_path="$1"
-
-    # Reject missing paths and paths that are not regular files.
-    if [[ ! -f "$file_path" ]]; then
-
-        fail "Required file not found: $file_path"
-
-    fi
-
-    # Reject files that cannot be read by the current user.
-    if [[ ! -r "$file_path" ]]; then
-
-        fail "Required file is not readable: $file_path"
-
-    fi
-
-    echo "PASS: Required file found: $file_path"
-}
-
-
 # ----------------------------------------------------------------------
 # Environment and dependency validation
 # ----------------------------------------------------------------------
@@ -789,6 +996,9 @@ validate_environment() {
         "cat"
         "git"
         "date"
+        "wc"
+        "tail"
+        "mv"
     )
 
     local command_name
@@ -848,6 +1058,8 @@ validate_environment() {
     require_file "$VERIFY_DIR/vectors.py"
     require_file "$VERIFY_DIR/analyze.py"
     require_file "$VERIFY_DIR/compare_outputs.py"
+    require_file "$COMMON_VERIFY_DIR/experiments.sh"
+    require_file "$COMMON_VERIFY_DIR/present_failures.py"
 
 
     # ------------------------------------------------------------------
@@ -2025,6 +2237,64 @@ run_smoke_tests() {
     echo "================================================"
     echo "PASS: All EXP smoke tests completed"
     echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Display directed smoke test vectors in normal verbosity
+# ----------------------------------------------------------------------
+
+present_smoke_test_vectors() {
+
+    # Complete simulation output is already displayed in verbose
+    # mode and intentionally suppressed in quiet mode.
+
+    if [[ "$VERBOSITY" != "normal" ]]; then
+
+        return 0
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Resolve internal simulation diagnostic files
+    # ------------------------------------------------------------------
+
+    local scalar_log="$WORKSPACE_LOG_DIR/xsim_tb_exp_fp16.log"
+
+    local parallel_log="$WORKSPACE_LOG_DIR/xsim_tb_exp_fp16x8.log"
+
+
+    # ------------------------------------------------------------------
+    # Display scalar smoke test results
+    # ------------------------------------------------------------------
+
+    echo
+    echo "============================================================"
+    echo "Scalar EXP Smoke Test - FP16 Test Vectors"
+    echo "============================================================"
+
+    grep -E \
+        '^[[:space:]]*PASS: EXP scalar \|' \
+        "$scalar_log" \
+        || fail "Unable to display scalar smoke test records"
+
+
+    # ------------------------------------------------------------------
+    # Display parallel smoke test results
+    # ------------------------------------------------------------------
+
+    echo
+    echo "============================================================"
+    echo "Parallel EXP Smoke Test - FP16 Test Vectors"
+    echo "============================================================"
+
+    grep -E \
+        '^[[:space:]]*PASS: EXP lane [0-9]+ \|' \
+        "$parallel_log" \
+        || fail "Unable to display parallel smoke test records"
+
+    echo
 }
 
 
@@ -3698,6 +3968,54 @@ PYTHON
 
 
 # ----------------------------------------------------------------------
+# Record complete exhaustive numerical failure details
+# ----------------------------------------------------------------------
+
+record_exhaustive_failures() {
+
+    # Always record every failing vector, independently
+    # of terminal verbosity and the selected display limit.
+
+    python3 \
+        "$COMMON_VERIFY_DIR/present_failures.py" \
+        "$FAILURE_REPORT_FILE" \
+        --lanes "$LANES" \
+        --limit all \
+        || fail "Unable to record complete numerical failure details"
+}
+
+
+# ----------------------------------------------------------------------
+# Present exhaustive numerical failures in the terminal
+# ----------------------------------------------------------------------
+
+present_exhaustive_failures() {
+
+    # Quiet mode intentionally suppresses exhaustive
+    # failure presentation.
+
+    if [[ "$VERBOSITY" == "quiet" ]]; then
+
+        return 0
+
+    fi
+
+
+    # Display the configured number of failing vectors.
+    #
+    # The complete failure dataset has already been
+    # preserved in the consolidated runner log.
+
+    python3 \
+        "$COMMON_VERIFY_DIR/present_failures.py" \
+        "$FAILURE_REPORT_FILE" \
+        --lanes "$LANES" \
+        --limit "$FAILURE_DISPLAY_LIMIT" \
+        || fail "Unable to present numerical failure details"
+}
+
+
+# ----------------------------------------------------------------------
 # Extract numerical accuracy metric from the analysis log
 # ----------------------------------------------------------------------
 
@@ -4422,7 +4740,7 @@ PYTHON
 
 
 # ----------------------------------------------------------------------
-# Repository verification artifact export preparation
+# Prepare the repository verification artifact export directory
 # ----------------------------------------------------------------------
 
 prepare_export_directory() {
@@ -4434,67 +4752,56 @@ prepare_export_directory() {
 
 
     # ------------------------------------------------------------------
-    # Derive the unique verification run identifier
+    # Identify the isolated simulation workspace
     # ------------------------------------------------------------------
 
-    # Preserve the name of the isolated Windows simulation workspace.
-    RUN_ID="${WORKSPACE_DIR##*/}"
-
-
-    # ------------------------------------------------------------------
-    # Define repository artifact export directories
-    # ------------------------------------------------------------------
-
-    EXPORT_DIR="$BUILD_DIR/$RUN_ID"
-
-    EXPORT_LOG_DIR="$EXPORT_DIR/logs"
+    local workspace_id="${WORKSPACE_DIR##*/}"
 
 
     # ------------------------------------------------------------------
-    # Validate the verification run identifier
+    # Validate the temporary simulation workspace identifier
     # ------------------------------------------------------------------
 
-    # The identifier must correspond to the naming convention used
-    # by mktemp during isolated workspace preparation.
-    if [[ ! "$RUN_ID" =~ ^run_[a-zA-Z0-9]{8}$ ]]; then
+    if [[ ! "$workspace_id" =~ ^run_[a-zA-Z0-9]{8}$ ]]; then
 
-        fail "Invalid verification run identifier: $RUN_ID"
+        fail "Invalid simulation workspace identifier: $workspace_id"
 
     fi
 
 
     # ------------------------------------------------------------------
-    # Prepare the repository build directory
+    # Allocate a persistent sequential experiment directory
     # ------------------------------------------------------------------
 
-    mkdir -p -- "$BUILD_DIR" \
-        || fail "Unable to create repository build directory"
+    EXPORT_DIR="$(
+
+        allocate_experiment_directory \
+            "$BUILD_DIR" \
+            "$EXPERIMENT_UNIT"
+
+    )" || fail "Unable to allocate verification experiment directory"
 
 
     # ------------------------------------------------------------------
-    # Prevent overwriting an existing verification experiment
+    # Derive the persistent verification experiment identifier
     # ------------------------------------------------------------------
 
-    if [[ -e "$EXPORT_DIR" || -L "$EXPORT_DIR" ]]; then
+    RUN_ID="${EXPORT_DIR##*/}"
 
-        fail "Verification export directory already exists: $EXPORT_DIR"
+
+    # ------------------------------------------------------------------
+    # Validate the allocated experiment identifier
+    # ------------------------------------------------------------------
+
+    if [[ ! "$RUN_ID" =~ ^${EXPERIMENT_UNIT}_run_[0-9]{6}$ ]]; then
+
+        fail "Invalid verification experiment identifier: $RUN_ID"
 
     fi
 
 
     # ------------------------------------------------------------------
-    # Create the isolated repository export directory
-    # ------------------------------------------------------------------
-
-    mkdir -- "$EXPORT_DIR" \
-        || fail "Unable to create verification export directory"
-
-    mkdir -- "$EXPORT_LOG_DIR" \
-        || fail "Unable to create verification export log directory"
-
-
-    # ------------------------------------------------------------------
-    # Validate directory accessibility
+    # Validate experiment directory accessibility
     # ------------------------------------------------------------------
 
     if [[ ! -d "$EXPORT_DIR" || ! -w "$EXPORT_DIR" ]]; then
@@ -4503,22 +4810,17 @@ prepare_export_directory() {
 
     fi
 
-    if [[ ! -d "$EXPORT_LOG_DIR" || ! -w "$EXPORT_LOG_DIR" ]]; then
-
-        fail "Verification export log directory is not writable"
-
-    fi
-
 
     # ------------------------------------------------------------------
-    # Display export configuration
+    # Display experiment allocation information
     # ------------------------------------------------------------------
 
     echo
-    echo "Verification run ID: $RUN_ID"
-    echo "Source workspace:    $WORKSPACE_DIR"
-    echo "Export directory:    $EXPORT_DIR"
-    echo "Export log directory: $EXPORT_LOG_DIR"
+    echo "Arithmetic unit:         $EXPERIMENT_UNIT"
+    echo "Simulation workspace ID: $workspace_id"
+    echo "Verification run ID:    $RUN_ID"
+    echo "Source workspace:       $WORKSPACE_DIR"
+    echo "Export directory:       $EXPORT_DIR"
 
     echo
     echo "================================================"
@@ -4694,95 +4996,7 @@ export_verification_datasets() {
 
 
 # ----------------------------------------------------------------------
-# Export persistent verification logs
-# ----------------------------------------------------------------------
-
-export_verification_logs() {
-
-    echo
-    echo "================================================"
-    echo "Persistent Verification Log Export"
-    echo "================================================"
-
-
-    # ------------------------------------------------------------------
-    # Define the required persistent verification logs
-    # ------------------------------------------------------------------
-
-    local log_files=(
-        "xvhdl.log"
-        "xvlog.log"
-        "xelab_tb_exp_fp16.log"
-        "xelab_tb_exp_fp16x8.log"
-        "xelab_tb_exp_fp16x8_vectors.log"
-        "xsim_tb_exp_fp16.log"
-        "xsim_tb_exp_fp16x8.log"
-        "xsim_tb_exp_fp16x8_vectors.log"
-        "analysis.log"
-        "equivalence.log"
-    )
-
-
-    # ------------------------------------------------------------------
-    # Initialize log export counters
-    # ------------------------------------------------------------------
-
-    local expected_logs="${#log_files[@]}"
-
-    local exported_logs=0
-
-    local log_name
-
-    local source_log
-
-
-    # ------------------------------------------------------------------
-    # Export each required verification log
-    # ------------------------------------------------------------------
-
-    for log_name in "${log_files[@]}"; do
-
-        source_log="$WORKSPACE_LOG_DIR/$log_name"
-
-        export_artifact \
-            "$source_log" \
-            "$EXPORT_LOG_DIR"
-
-        exported_logs=$((exported_logs + 1))
-
-    done
-
-
-    # ------------------------------------------------------------------
-    # Validate persistent log export completeness
-    # ------------------------------------------------------------------
-
-    if (( exported_logs != expected_logs )); then
-
-        fail "Incomplete persistent verification log export"
-
-    fi
-
-    EXPORTED_LOG_COUNT="$exported_logs"
-
-
-    # ------------------------------------------------------------------
-    # Display persistent log export summary
-    # ------------------------------------------------------------------
-
-    echo
-    echo "Exported logs: $EXPORTED_LOG_COUNT"
-    echo "Expected logs: $expected_logs"
-
-    echo
-    echo "================================================"
-    echo "PASS: Persistent verification logs exported"
-    echo "================================================"
-}
-
-
-# ----------------------------------------------------------------------
-# Complete verification artifact export
+# Export validated verification datasets
 # ----------------------------------------------------------------------
 
 export_verification_artifacts() {
@@ -4794,54 +5008,31 @@ export_verification_artifacts() {
 
 
     # ------------------------------------------------------------------
-    # Prepare the isolated repository export directory
+    # Prepare isolated repository experiment directory
     # ------------------------------------------------------------------
 
     prepare_export_directory
 
 
     # ------------------------------------------------------------------
-    # Export numerical verification datasets
+    # Export validated numerical verification datasets
     # ------------------------------------------------------------------
 
     export_verification_datasets
 
 
     # ------------------------------------------------------------------
-    # Export persistent verification logs
-    # ------------------------------------------------------------------
-
-    export_verification_logs
-
-
-    # ------------------------------------------------------------------
-    # Calculate the total number of exported artifacts
-    # ------------------------------------------------------------------
-
-    EXPORTED_ARTIFACT_COUNT=$((
-
-        EXPORTED_DATASET_COUNT + EXPORTED_LOG_COUNT
-
-    ))
-
-
-    # ------------------------------------------------------------------
-    # Display complete artifact export summary
+    # Report dataset export completion
     # ------------------------------------------------------------------
 
     echo
     echo "Verification run ID: $RUN_ID"
     echo "Exported datasets:   $EXPORTED_DATASET_COUNT"
-    echo "Exported logs:       $EXPORTED_LOG_COUNT"
-    echo "Total artifacts:     $EXPORTED_ARTIFACT_COUNT"
-
-    echo
-    echo "Repository artifacts: $EXPORT_DIR"
-    echo "Repository logs:      $EXPORT_LOG_DIR"
+    echo "Export directory:    $EXPORT_DIR"
 
     echo
     echo "================================================"
-    echo "PASS: Verification artifact export completed"
+    echo "PASS: Verification datasets exported"
     echo "================================================"
 }
 
@@ -5647,7 +5838,7 @@ try:
     fingerprint_groups = (
         ("baseline", 2),
         ("hdl_sources", 5),
-        ("verification_software", 4)
+        ("verification_software", 8)
     )
 
     for group_name, expected_count in fingerprint_groups:
@@ -5820,64 +6011,565 @@ PYTHON
 
 finish_verification() {
 
-    echo
-    echo "================================================"
-    echo "EXP Verification Runner Completed"
-    echo "================================================"
+    # ------------------------------------------------------------------
+    # Display and preserve final verification summary
+    # ------------------------------------------------------------------
 
-    echo "Verification run ID: $RUN_ID"
-    echo "Verification mode:   $VERIFICATION_MODE"
-    echo "Final status:        $FINAL_VERIFICATION_STATUS"
-    echo "Exit code:           $FINAL_EXIT_CODE"
+    {
 
-    echo
-    echo "Experimental artifacts:"
-    echo "$EXPORT_DIR"
+        echo
+        echo "============================================================"
+        echo "EXP FP16 - Final Verification Result"
+        echo "============================================================"
 
-    echo
-    echo "Exported artifacts: $EXPORTED_ARTIFACT_COUNT"
+        echo "Run ID:                  $RUN_ID"
+        echo "Verification mode:       $VERIFICATION_MODE"
+        echo "Terminal verbosity:      $VERBOSITY"
 
-    echo
-    echo "Human-readable verification report:"
-    echo "$TEXT_REPORT_FILE"
+        echo
+        echo "Numerical verification:"
+        echo "Total comparisons:       $EXPECTED_OUTPUTS"
+        echo "Strict matches:          $STRICT_MATCHES"
+        echo "Strict mismatches:       $STRICT_MISMATCHES"
+        echo "Strict numerical status: $STRICT_NUMERICAL_STATUS"
 
-    echo
-    echo "Machine-readable verification report:"
-    echo "$JSON_REPORT_FILE"    
+        echo
+        echo "Numerical accuracy metrics:"
 
-    echo
-    echo "================================================"
+        printf '%-12s %10s %16s %16s\n' \
+            "Metric" "Samples" "Maximum" "Mean"
 
-    # Propagate the final verification policy result
-    # to the invoking shell or automation system.
+        printf '%-12s %10s %16s %16s\n' \
+            "ULP" "$ULP_SAMPLES" "$ULP_MAX" "$ULP_MEAN"
+
+        printf '%-12s %10s %16s %16s\n' \
+            "Absolute" "$ABSOLUTE_SAMPLES" \
+            "$ABSOLUTE_MAX" "$ABSOLUTE_MEAN"
+
+        printf '%-12s %10s %16s %16s\n' \
+            "Relative" "$RELATIVE_SAMPLES" \
+            "$RELATIVE_MAX" "$RELATIVE_MEAN"
+
+        echo
+        echo "Hardware equivalence:"
+        echo "Matching outputs:        $EQUIVALENCE_MATCHES"
+        echo "Mismatching outputs:     $EQUIVALENCE_MISMATCHES"
+        echo "Equivalence rate:        $EQUIVALENCE_RATE%"
+        echo "Equivalence status:      $EQUIVALENCE_STATUS"
+
+        echo
+        echo "Final status:            $FINAL_VERIFICATION_STATUS"
+        echo "Verification reason:     $FINAL_VERIFICATION_REASON"
+        echo "Exit code:               $FINAL_EXIT_CODE"
+        echo "Duration:                $RUN_DURATION_SECONDS seconds"
+
+        echo
+        echo "Exported artifacts:      $EXPORTED_ARTIFACT_COUNT"
+
+        echo
+        echo "Experiment directory:"
+        echo "$EXPORT_DIR"
+
+        echo
+        echo "Consolidated diagnostic log:"
+        echo "$RUNNER_LOG_FILE"
+
+        echo
+        echo "============================================================"
+
+    } | tee -a "$RUNNER_LOG_FILE" \
+        || fail "Unable to preserve final verification summary"
+
+
+    # ------------------------------------------------------------------
+    # Authorize intentional verification policy termination
+    # ------------------------------------------------------------------
+
+    # All verification stages and report generation have completed.
+    # Preserve the final verification policy exit code.
+
+    RUNNER_POLICY_EXIT_AUTHORIZED=1
+
     exit "$FINAL_EXIT_CODE"
 }
 
 
-# ======================================================================
-# Main EXP verification execution pipeline
-# ======================================================================
+# ----------------------------------------------------------------------
+# Initialize consolidated verification runner logging
+# ----------------------------------------------------------------------
 
-main() {
-
-    # ------------------------------------------------------------------
-    # Parse verification runner command-line arguments
-    # ------------------------------------------------------------------
-
-    parse_arguments "$@"
-
-    initialize_experiment_metadata
-
+initialize_runner_logging() {
 
     # ------------------------------------------------------------------
-    # Verification configuration report
+    # Create a unique temporary diagnostic log
     # ------------------------------------------------------------------
+
+    # The repository experiment directory does not exist yet.
+    #
+    # Preserve verification diagnostics in a temporary file
+    # until artifact export preparation has completed.
+
+    RUNNER_LOG_FILE="$(
+
+        mktemp "${TMPDIR:-/tmp}/exp_xsim_XXXXXXXX.log"
+
+    )" || fail "Unable to initialize consolidated runner logging"
+
+
+    # ------------------------------------------------------------------
+    # Initialize active verification stage tracking
+    # ------------------------------------------------------------------
+
+    ACTIVE_STAGE=""
+
+    ACTIVE_STAGE_LOG=""
+
+
+    # ------------------------------------------------------------------
+    # Initialize intentional verification termination tracking
+    # ------------------------------------------------------------------
+
+    # This flag is enabled only when the complete verification
+    # pipeline has finished and the final report has been preserved.
+
+    RUNNER_POLICY_EXIT_AUTHORIZED=0
+
+
+    # ------------------------------------------------------------------
+    # Register automatic failure diagnostics
+    # ------------------------------------------------------------------
+
+    # Normalize unexpected runner termination according to
+    # the EXP verification exit-code convention.
+
+    trap 'handle_runner_exit "$?"' EXIT
+}
+
+
+# ----------------------------------------------------------------------
+# Normalize verification runner termination
+# ----------------------------------------------------------------------
+
+handle_runner_exit() {
+
+    # Preserve the original Bash process exit code.
+
+    local original_status="$1"
+
+
+    # ------------------------------------------------------------------
+    # Preserve intentional verification policy termination
+    # ------------------------------------------------------------------
+
+    if [[ "${RUNNER_POLICY_EXIT_AUTHORIZED:-0}" == "1" ]]; then
+
+        if (( original_status == 0 ||
+              original_status == 1 )); then
+
+            if [[ "$original_status" == "$FINAL_EXIT_CODE" ]]; then
+
+                exit "$original_status"
+
+            fi
+
+        fi
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Classify unexpected execution termination
+    # ------------------------------------------------------------------
+
+    local normalized_status=2
+
+    local diagnostic_status="$original_status"
+
+
+    # Unexpected termination with status zero still means
+    # the complete verification pipeline did not finish.
+
+    if (( diagnostic_status == 0 )); then
+
+        diagnostic_status=2
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Report the original failed stage diagnostics
+    # ------------------------------------------------------------------
+
+    if [[ -n "${ACTIVE_STAGE:-}" ]]; then
+
+        report_logged_stage_failure \
+            "$diagnostic_status" || :
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Resolve the diagnostic output destination
+    # ------------------------------------------------------------------
+
+    local diagnostic_fd=2
+
+    if [[ -n "${ACTIVE_STAGE:-}" ]]; then
+
+        diagnostic_fd="${ACTIVE_STAGE_ERROR_FD:-2}"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Display normalized infrastructure failure information
+    # ------------------------------------------------------------------
+
+    echo >&"$diagnostic_fd"
+
+    echo "Infrastructure failure detected" \
+        >&"$diagnostic_fd"
+
+    echo "Original exit code: $original_status" \
+        >&"$diagnostic_fd"
+
+    echo "Runner exit code:   $normalized_status" \
+        >&"$diagnostic_fd"
+
+    echo "Diagnostic log:     ${RUNNER_LOG_FILE:-Unavailable}" \
+        >&"$diagnostic_fd"
+
+
+    # ------------------------------------------------------------------
+    # Preserve normalized failure classification
+    # ------------------------------------------------------------------
+
+    if [[ -n "${RUNNER_LOG_FILE:-}" &&
+          -f "$RUNNER_LOG_FILE" ]]; then
+
+        printf '\nInfrastructure failure: original exit code %s; runner exit code %s\n' \
+            "$original_status" \
+            "$normalized_status" \
+            >> "$RUNNER_LOG_FILE" || :
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Terminate according to the infrastructure failure policy
+    # ------------------------------------------------------------------
+
+    exit "$normalized_status"
+}
+
+
+# ----------------------------------------------------------------------
+# Relocate consolidated runner log into experiment directory
+# ----------------------------------------------------------------------
+
+relocate_runner_log() {
+
+    # ------------------------------------------------------------------
+    # Validate the original diagnostic log
+    # ------------------------------------------------------------------
+
+    if [[ ! -f "$RUNNER_LOG_FILE" ]]; then
+
+        fail "Consolidated runner log does not exist: $RUNNER_LOG_FILE"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Validate experiment export directory
+    # ------------------------------------------------------------------
+
+    if [[ ! -d "$EXPORT_DIR" ]]; then
+
+        fail "Experiment export directory does not exist"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Define persistent diagnostic log destination
+    # ------------------------------------------------------------------
+
+    local destination="$EXPORT_DIR/${RUN_ID}.log"
+
+    # ------------------------------------------------------------------
+    # Prevent accidental log replacement
+    # ------------------------------------------------------------------
+
+    if [[ -e "$destination" || -L "$destination" ]]; then
+
+        fail "Persistent runner log already exists: $destination"
+
+    fi
+
+
+    # ------------------------------------------------------------------
+    # Relocate consolidated diagnostic log
+    # ------------------------------------------------------------------
+
+    mv -T -- "$RUNNER_LOG_FILE" "$destination" \
+        || fail "Unable to relocate consolidated log: $RUNNER_LOG_FILE"
+
+
+    # ------------------------------------------------------------------
+    # Update the persistent log path
+    # ------------------------------------------------------------------
+
+    RUNNER_LOG_FILE="$destination"
+
+
+    # ------------------------------------------------------------------
+    # Update experiment artifact counters
+    # ------------------------------------------------------------------
+
+    EXPORTED_LOG_COUNT=1
+
+    EXPORTED_ARTIFACT_COUNT=$((
+
+        EXPORTED_DATASET_COUNT + EXPORTED_LOG_COUNT
+
+    ))
+
+
+    # ------------------------------------------------------------------
+    # Record log relocation
+    # ------------------------------------------------------------------
+
+    printf '\nConsolidated runner log: %s\n' \
+        "$RUNNER_LOG_FILE" >> "$RUNNER_LOG_FILE"
+}
+
+
+# ----------------------------------------------------------------------
+# Remove redundant internal verification logs
+# ----------------------------------------------------------------------
+
+cleanup_internal_verification_logs() {
+
+    echo
+    echo "================================================"
+    echo "Internal Verification Log Cleanup"
+    echo "================================================"
+
+
+    # ------------------------------------------------------------------
+    # Validate consolidated log preservation before removing
+    # any internal simulation diagnostic files.
+    # ------------------------------------------------------------------
+
+    python3 - \
+        "$WORKSPACE_DIR" \
+        "$WORKSPACE_LOG_DIR" \
+        "$RUNNER_LOG_FILE" <<'PYTHON' \
+        || fail "Internal verification log cleanup failed"
+
+import sys
+from pathlib import Path
+
+
+# ----------------------------------------------------------------------
+# Extract paths supplied by the Bash runner
+# ----------------------------------------------------------------------
+
+workspace_dir = Path(sys.argv[1])
+internal_log_dir = Path(sys.argv[2])
+runner_log_file = Path(sys.argv[3])
+
+
+# ----------------------------------------------------------------------
+# Define the exact internal verification logs eligible for removal
+# ----------------------------------------------------------------------
+
+expected_logs = (
+    "xvhdl.log",
+    "xvlog.log",
+    "xelab_tb_exp_fp16.log",
+    "xelab_tb_exp_fp16x8.log",
+    "xelab_tb_exp_fp16x8_vectors.log",
+    "xsim_tb_exp_fp16.log",
+    "xsim_tb_exp_fp16x8.log",
+    "xsim_tb_exp_fp16x8_vectors.log",
+    "analysis.log",
+    "equivalence.log",
+)
+
+
+try:
+
+    # ------------------------------------------------------------------
+    # Validate directory boundaries
+    # ------------------------------------------------------------------
+
+    workspace_dir = workspace_dir.resolve(strict=True)
+
+    if internal_log_dir.is_symlink():
+
+        raise ValueError(
+            "Internal log directory must not be a symbolic link"
+        )
+
+    internal_log_dir = internal_log_dir.resolve(strict=True)
+
+    if internal_log_dir != workspace_dir / "logs":
+
+        raise ValueError(
+            "Internal log directory is outside the expected location"
+        )
+
+    if not internal_log_dir.is_dir():
+
+        raise ValueError(
+            "Internal log directory does not exist"
+        )
+
+
+    # ------------------------------------------------------------------
+    # Validate the consolidated diagnostic log
+    # ------------------------------------------------------------------
+
+    if runner_log_file.is_symlink():
+
+        raise ValueError(
+            "Consolidated runner log must not be a symbolic link"
+        )
+
+    runner_log_file = runner_log_file.resolve(strict=True)
+
+    if not runner_log_file.is_file():
+
+        raise ValueError(
+            "Consolidated runner log does not exist"
+        )
+
+    if runner_log_file.is_relative_to(internal_log_dir):
+
+        raise ValueError(
+            "Consolidated runner log must be outside the internal log directory"
+        )
+
+
+    # ------------------------------------------------------------------
+    # Read the complete consolidated diagnostic log
+    # ------------------------------------------------------------------
+
+    consolidated_content = runner_log_file.read_text(
+        encoding="utf-8"
+    )
+
+    if not consolidated_content:
+
+        raise ValueError(
+            "Consolidated runner log is empty"
+        )
+
+
+    # Store only successfully validated internal log paths.
+    validated_logs = []
+
+
+    # ------------------------------------------------------------------
+    # Phase 1: Validate preservation of every internal log
+    # ------------------------------------------------------------------
+
+    for log_name in expected_logs:
+
+        log_path = internal_log_dir / log_name
+
+        if log_path.is_symlink():
+
+            raise ValueError(
+                f"Unexpected symbolic link: {log_path}"
+            )
+
+        if not log_path.is_file():
+
+            raise ValueError(
+                f"Required internal log not found: {log_path}"
+            )
+
+        log_content = log_path.read_text(
+            encoding="utf-8"
+        )
+
+        if not log_content:
+
+            raise ValueError(
+                f"Internal log is empty: {log_name}"
+            )
+
+        if log_content not in consolidated_content:
+
+            raise ValueError(
+                f"Internal log is not fully preserved: {log_name}"
+            )
+
+        validated_logs.append(log_path)
+
+        print(f"PASS: Complete diagnostic content preserved: {log_name}")
+
+
+    print()
+    print(f"Validated internal logs: {len(validated_logs)}")
+
+
+    # ------------------------------------------------------------------
+    # Phase 2: Remove only the validated redundant logs
+    # ------------------------------------------------------------------
+
+    removed_logs = 0
+
+    for log_path in validated_logs:
+
+        log_path.unlink()
+
+        removed_logs += 1
+
+        print(f"PASS: Redundant internal log removed: {log_path.name}")
+
+
+    # ------------------------------------------------------------------
+    # Report cleanup results
+    # ------------------------------------------------------------------
+
+    print()
+    print(f"Removed internal logs: {removed_logs}")
+    print(f"Preserved consolidated log: {runner_log_file}")
+
+
+except (OSError, ValueError, RuntimeError) as error:
+
+    print(f"ERROR: {error}", file=sys.stderr)
+
+    sys.exit(2)
+
+PYTHON
+
+
+    echo
+    echo "================================================"
+    echo "PASS: Internal verification log cleanup completed"
+    echo "================================================"
+}
+
+
+# ----------------------------------------------------------------------
+# Display verification configuration
+# ----------------------------------------------------------------------
+
+print_verification_configuration() {
 
     echo "================================================"
     echo "EXP FP16 - XSim Verification Configuration"
     echo "================================================"
 
     echo "Verification mode:      $VERIFICATION_MODE"
+    echo "Terminal verbosity:     $VERBOSITY"
+    echo "Failure display limit:  $FAILURE_DISPLAY_LIMIT"
     echo "Verification directory: $VERIFY_DIR"
     echo "EXP directory:          $EXP_DIR"
     echo "RTL directory:          $RTL_DIR"
@@ -5895,204 +6587,325 @@ main() {
     echo "Expected outputs:       $EXPECTED_OUTPUTS"
 
     echo "================================================"
+}
+
+
+# ======================================================================
+# Main EXP verification execution pipeline
+# ======================================================================
+
+# ======================================================================
+# Main EXP verification execution pipeline
+# ======================================================================
+
+main() {
+
+    # ------------------------------------------------------------------
+    # Parse command-line configuration
+    # ------------------------------------------------------------------
+
+    parse_arguments "$@"
 
 
     # ------------------------------------------------------------------
-    # Execute environment validation
+    # Initialize consolidated runner logging
     # ------------------------------------------------------------------
 
-    validate_environment
-
-    collect_repository_metadata
-
-    collect_baseline_fingerprints
-
-    collect_verification_fingerprints
+    initialize_runner_logging
 
 
     # ------------------------------------------------------------------
-    # Prepare isolated simulation workspace
+    # Initialize experiment metadata
     # ------------------------------------------------------------------
 
-    prepare_workspace
-
-
-    # ------------------------------------------------------------------
-    # Prepare RTL and testbench sources
-    # ------------------------------------------------------------------
-
-    prepare_sources
-
-    collect_source_fingerprints
+    run_logged_stage \
+        "Experiment initialization" \
+        "$RUNNER_LOG_FILE" \
+        initialize_experiment_metadata
 
 
     # ------------------------------------------------------------------
-    # Validate Windows interoperability
+    # Record verification configuration
     # ------------------------------------------------------------------
 
-    validate_windows_interoperability
-
-
-    # ------------------------------------------------------------------
-    # Generate numerical reference vectors
-    # ------------------------------------------------------------------
-
-    generate_vectors
+    run_logged_stage \
+        "Verification configuration" \
+        "$RUNNER_LOG_FILE" \
+        print_verification_configuration
 
 
     # ------------------------------------------------------------------
-    # Verify stimulus equivalence against the GHDL baseline
+    # Validate execution environment
     # ------------------------------------------------------------------
 
-    validate_stimulus_equivalence
-
-
-    # ------------------------------------------------------------------
-    # Validate the generated reference vector structure
-    # ------------------------------------------------------------------
-
-    validate_vector_structure
+    run_logged_stage \
+        "Environment validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_environment
 
 
     # ------------------------------------------------------------------
-    # Prepare simulation logging
+    # Collect experiment metadata and fingerprints
     # ------------------------------------------------------------------
 
-    prepare_logging
+    run_logged_stage \
+        "Repository metadata collection" \
+        "$RUNNER_LOG_FILE" \
+        collect_repository_metadata
 
+    run_logged_stage \
+        "Baseline fingerprint collection" \
+        "$RUNNER_LOG_FILE" \
+        collect_baseline_fingerprints
 
-    # ------------------------------------------------------------------
-    # Compile mixed-language hardware sources
-    # ------------------------------------------------------------------
-
-    compile_sources
-
-
-    # ------------------------------------------------------------------
-    # Elaborate all verification testbenches
-    # ------------------------------------------------------------------
-
-    elaborate_testbenches
-
-    collect_simulator_metadata
+    run_logged_stage \
+        "Verification software fingerprint collection" \
+        "$RUNNER_LOG_FILE" \
+        collect_verification_fingerprints
 
 
     # ------------------------------------------------------------------
-    # Execute and validate scalar and parallel smoke tests
+    # Prepare simulation workspace and hardware sources
     # ------------------------------------------------------------------
 
-    run_smoke_tests
+    run_logged_stage \
+        "Isolated workspace preparation" \
+        "$RUNNER_LOG_FILE" \
+        prepare_workspace
 
+    run_logged_stage \
+        "HDL source preparation" \
+        "$RUNNER_LOG_FILE" \
+        prepare_sources
 
-    # ------------------------------------------------------------------
-    # Execute exhaustive numerical simulation
-    # ------------------------------------------------------------------
+    run_logged_stage \
+        "HDL source fingerprint collection" \
+        "$RUNNER_LOG_FILE" \
+        collect_source_fingerprints
 
-    run_exhaustive_simulation
-
-
-    # ------------------------------------------------------------------
-    # Validate the generated hardware output structure
-    # ------------------------------------------------------------------
-
-    validate_hardware_output_structure
-
-
-    # ------------------------------------------------------------------
-    # Validate the exhaustive numerical verification summary
-    # ------------------------------------------------------------------
-
-    validate_exhaustive_summary
+    run_logged_stage \
+        "Windows interoperability validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_windows_interoperability
 
 
     # ------------------------------------------------------------------
-    # Classify the exhaustive simulation result
+    # Prepare reference stimulus
     # ------------------------------------------------------------------
 
-    classify_exhaustive_result
+    run_logged_stage \
+        "Reference vector generation" \
+        "$RUNNER_LOG_FILE" \
+        generate_vectors
 
+    run_logged_stage \
+        "Stimulus equivalence validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_stimulus_equivalence
 
-    # ------------------------------------------------------------------
-    # Execute independent Python numerical analysis
-    # ------------------------------------------------------------------
-
-    run_numerical_analysis
-
-
-    # ------------------------------------------------------------------
-    # Validate numerical analysis artifacts
-    # ------------------------------------------------------------------
-
-    validate_analysis_artifacts
-
-
-    # ------------------------------------------------------------------
-    # Validate independent numerical summary consistency
-    # ------------------------------------------------------------------
-
-    validate_analysis_summary
+    run_logged_stage \
+        "Reference vector structural validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_vector_structure
 
 
     # ------------------------------------------------------------------
-    # Validate detailed numerical failure records
+    # Prepare simulator logging
     # ------------------------------------------------------------------
 
-    validate_failure_report
-
-    collect_numerical_metrics
-
-
-    # ------------------------------------------------------------------
-    # Execute bit-exact GHDL-XSim hardware output equivalence
-    # ------------------------------------------------------------------
-
-    run_output_equivalence
+    run_logged_stage \
+        "Simulation logging preparation" \
+        "$RUNNER_LOG_FILE" \
+        prepare_logging
 
 
     # ------------------------------------------------------------------
-    # Validate hardware output equivalence verification results
+    # Compile and elaborate
     # ------------------------------------------------------------------
 
-    validate_equivalence_report
+    run_logged_stage \
+        "Mixed-language compilation" \
+        "$RUNNER_LOG_FILE" \
+        compile_sources
 
+    run_logged_stage \
+        "Testbench elaboration" \
+        "$RUNNER_LOG_FILE" \
+        elaborate_testbenches
 
-    # ------------------------------------------------------------------
-    # Export validated verification artifacts into the repository
-    # ------------------------------------------------------------------
-
-    export_verification_artifacts
-
-
-    # ------------------------------------------------------------------
-    # Evaluate the selected verification policy
-    # ------------------------------------------------------------------
-
-    evaluate_verification_policy
-
-
-    # ------------------------------------------------------------------
-    # Finalize experiment execution metadata
-    # ------------------------------------------------------------------
-
-    finalize_experiment_metadata
+    run_logged_stage \
+        "Simulator metadata collection" \
+        "$RUNNER_LOG_FILE" \
+        collect_simulator_metadata
 
 
     # ------------------------------------------------------------------
-    # Generate persistent verification reports
+    # Execute functional verification
     # ------------------------------------------------------------------
 
-    generate_verification_reports
-
-
-    # ------------------------------------------------------------------
-    # Validate persistent verification reports
-    # ------------------------------------------------------------------
-
-    validate_verification_reports
+    run_logged_stage \
+        "Scalar and parallel smoke tests" \
+        "$RUNNER_LOG_FILE" \
+        run_smoke_tests
+        present_smoke_test_vectors
 
 
     # ------------------------------------------------------------------
-    # Terminate using the final verification result
+    # Execute exhaustive numerical verification
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Exhaustive simulation execution" \
+        "$RUNNER_LOG_FILE" \
+        run_exhaustive_simulation
+
+    run_logged_stage \
+        "Hardware output structural validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_hardware_output_structure
+
+    run_logged_stage \
+        "Exhaustive numerical summary validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_exhaustive_summary
+
+    run_logged_stage \
+        "Exhaustive result classification completed" \
+        "$RUNNER_LOG_FILE" \
+        classify_exhaustive_result
+
+
+    # ------------------------------------------------------------------
+    # Execute independent numerical analysis
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Independent numerical analysis" \
+        "$RUNNER_LOG_FILE" \
+        run_numerical_analysis
+
+    run_logged_stage \
+        "Numerical analysis artifact validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_analysis_artifacts
+
+    run_logged_stage \
+        "Numerical analysis summary validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_analysis_summary
+
+    run_logged_stage \
+        "Numerical failure record validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_failure_report
+
+
+    # ------------------------------------------------------------------
+    # Record complete exhaustive failure details
+    # ------------------------------------------------------------------
+
+    VERBOSITY=quiet run_logged_stage \
+        "Complete numerical failure recording" \
+        "$RUNNER_LOG_FILE" \
+        record_exhaustive_failures
+
+
+    # ------------------------------------------------------------------
+    # Display selected exhaustive numerical failure details
+    # ------------------------------------------------------------------
+
+    present_exhaustive_failures
+
+
+    # ------------------------------------------------------------------
+    # Collect numerical accuracy metrics
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Numerical accuracy metric collection" \
+        "$RUNNER_LOG_FILE" \
+        collect_numerical_metrics
+
+
+    # ------------------------------------------------------------------
+    # Execute hardware equivalence verification
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Hardware output comparison completed" \
+        "$RUNNER_LOG_FILE" \
+        run_output_equivalence
+
+    run_logged_stage \
+        "Hardware equivalence report validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_equivalence_report
+
+
+    # ------------------------------------------------------------------
+    # Export validated datasets
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Verification dataset export" \
+        "$RUNNER_LOG_FILE" \
+        export_verification_artifacts
+
+
+    # ------------------------------------------------------------------
+    # Relocate consolidated diagnostic log
+    # ------------------------------------------------------------------
+
+    relocate_runner_log
+
+
+    # ------------------------------------------------------------------
+    # Remove redundant internal diagnostic logs
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Internal verification log cleanup" \
+        "$RUNNER_LOG_FILE" \
+        cleanup_internal_verification_logs
+
+
+    # ------------------------------------------------------------------
+    # Evaluate selected verification policy
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Verification policy evaluation completed" \
+        "$RUNNER_LOG_FILE" \
+        evaluate_verification_policy
+
+
+    # ------------------------------------------------------------------
+    # Finalize experiment metadata
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Experiment metadata finalization" \
+        "$RUNNER_LOG_FILE" \
+        finalize_experiment_metadata
+
+
+    # ------------------------------------------------------------------
+    # Generate and validate persistent verification reports
+    # ------------------------------------------------------------------
+
+    run_logged_stage \
+        "Persistent verification report generation" \
+        "$RUNNER_LOG_FILE" \
+        generate_verification_reports
+
+    run_logged_stage \
+        "Persistent verification report validation" \
+        "$RUNNER_LOG_FILE" \
+        validate_verification_reports
+
+
+    # ------------------------------------------------------------------
+    # Display final result and terminate
     # ------------------------------------------------------------------
 
     finish_verification

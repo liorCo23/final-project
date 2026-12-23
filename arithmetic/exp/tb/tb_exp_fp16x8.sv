@@ -165,9 +165,15 @@ module tb_exp_fp16x8;
 
             begin
 
+                // Display the complete successful parallel lane result.
+
                 $display(
-                    "PASS: EXP lane %0d | Expected=%h | Actual=%h | Error=%0d",
-                    i, expected[i], R[i], error
+                    "PASS: EXP lane %0d | Input=%04h | Expected=%04h | Actual=%04h | Error=%0d",
+                    i,
+                    inputs[i],
+                    expected[i],
+                    R[i],
+                    error
                 );
 
             end
@@ -180,8 +186,12 @@ module tb_exp_fp16x8;
                 failures++;
 
                 $error(
-                    "FAIL: EXP lane %0d | Expected=%h | Actual=%h | Error=%0d",
-                    i, expected[i], R[i], error
+                    "FAIL: EXP lane %0d | Input=%04h | Expected=%04h | Actual=%04h | Error=%0d",
+                    i,
+                    inputs[i],
+                    expected[i],
+                    R[i],
+                    error
                 );
 
             end
