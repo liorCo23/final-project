@@ -604,6 +604,14 @@ The initial FP16 exponential implementation includes:
 - Automated mixed-language XSim verification.
 - Bit-exact GHDL–XSim output equivalence.
 - Strict and regression verification policies.
+- Configurable terminal verbosity and concise verification stage reporting.
+- Detailed scalar and parallel smoke-test vector presentation.
+- Grouped exhaustive numerical failure presentation.
+- Consolidated diagnostic logging with safe redundant log cleanup.
+- Shared arithmetic verification libraries.
+- Sequential, operator-specific experiment identification.
+- Persistent experiment sequence counters and concurrent allocation protection.
+- Byte-exact numerical dataset reproducibility across verification configurations.
 - Isolated simulation workspaces and experiment history preservation.
 - Source and baseline SHA-256 fingerprints.
 - Persistent text and JSON verification reports.
@@ -618,7 +626,9 @@ The initial FP16 exponential implementation includes:
 | Strict numerical match rate | 97.263% |
 | Maximum observed finite ULP distance | 1 |
 | GHDL–XSim output equivalence | 100% |
-| Passing automated software tests | 94 |
+| Passing automated software tests | 167 |
+| Persistent artifacts per completed experiment | 6 |
+| Consolidated diagnostic logs per completed experiment | 1 |
 
 The current implementation reproduces the original hardware
 baseline exactly. However, strict correctly rounded numerical
@@ -632,12 +642,11 @@ and the [detailed verification report](arithmetic/exp/verify/README.md).
 
 #### Next Development Activities
 
-- Improve verification logging and terminal readability.
-- Modularize reusable arithmetic verification infrastructure.
-- Complete critical negative and consistency tests.
 - Evaluate opportunities for improving EXP numerical accuracy.
+- Extend the shared verification infrastructure to additional arithmetic units.
 - Develop and verify the remaining FP16 arithmetic units.
-
+- Perform hardware synthesis and implementation benchmarking.
+- Evaluate numerical accuracy, resource utilization, power and performance trade-offs.
 ### Numerical Conversion and Integration
 
 - [ ] Analyze TR-PTQ numerical interfaces.

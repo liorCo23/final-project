@@ -49,14 +49,40 @@ their complete input space contains 2^32 input combinations.
 
 ## Shared Verification Infrastructure
 
-The [common](common/) directory is intended to contain reusable
-verification components shared across arithmetic units.
+The [common](common/) directory contains reusable verification
+components shared across arithmetic units.
 
-The EXP module currently serves as the first implementation and
-validation environment for this infrastructure.
+The initial shared infrastructure includes:
 
-Migration of reusable verification components into the common
-directory is planned.
+| Component | Responsibility |
+|---|---|
+| `checks.sh` | Command and file validation |
+| `logging.sh` | Consolidated logging and terminal verbosity |
+| `experiments.sh` | Sequential experiment allocation and persistent numbering |
+| `present_failures.py` | Grouped numerical failure presentation |
+
+The EXP module serves as the first implementation and validation
+environment for this infrastructure.
+
+Each arithmetic unit maintains independent experiment numbering
+using the following convention:
+
+- `exp_run_000001`
+- `ln_run_000001`
+- `add_run_000001`
+
+The shared verification components have been validated through
+automated software tests and complete EXP simulation experiments.
+
+Operator-specific mathematical reference models, test stimuli
+and testbenches remain within their corresponding arithmetic
+module directories.
+
+Further migration of reusable verification functionality into
+the common infrastructure is planned.
+
+See the [shared verification infrastructure documentation](common/README.md)
+for additional implementation details.
 
 ## Current Verification Milestone
 
@@ -68,6 +94,13 @@ The initial EXP implementation has established:
 - Bit-exact simulator equivalence.
 - Automated experiment metadata and reporting.
 - Verification software unit and integration testing.
+- Consolidated diagnostic logging with three terminal verbosity levels.
+- Configurable numerical failure presentation.
+- Safe removal of redundant internal diagnostic logs.
+- Sequential experiment numbering with independent operator identities.
+- Concurrent experiment allocation protection.
+- Byte-exact numerical dataset reproducibility.
+- 167 passing automated verification software tests.
 
 Detailed results are available in the
 [EXP verification documentation](exp/verify/README.md).

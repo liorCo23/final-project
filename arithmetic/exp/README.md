@@ -101,6 +101,54 @@ For command-line usage:
 ./arithmetic/exp/verify/run_xsim.sh --help
 ```
 
+### Verification Output Control
+
+The XSim runner supports quiet, normal and verbose terminal output.
+
+For concise regression verification with five displayed failing vectors:
+
+```bash
+./arithmetic/exp/verify/run_xsim.sh \
+    --mode regression \
+    --verbosity normal \
+    --failure-limit 5
+```
+
+For minimal terminal output:
+
+```bash
+./arithmetic/exp/verify/run_xsim.sh \
+    --mode regression \
+    --verbosity quiet
+```
+
+Terminal verbosity and failure display limits do not modify the
+underlying numerical verification datasets.
+
+### Experiment Artifacts
+
+Completed verification experiments are exported to sequentially
+numbered directories.
+
+```text
+arithmetic/exp/build/xsim_automated/
+└── exp_run_000001/
+    ├── exp_run_000001.log
+    ├── vectors.txt
+    ├── actual.txt
+    ├── failures.tsv
+    ├── verification_report.json
+    └── verification_report.txt
+```
+
+Each experiment preserves a single consolidated diagnostic log,
+three numerical datasets and two persistent verification reports.
+
+Temporary simulation workspaces remain independently identified.
+
+See the [detailed verification methodology](verify/README.md)
+for further information.
+
 ## Verification Results
 
 | Metric | Result |
@@ -114,6 +162,9 @@ For command-line usage:
 | Strict match rate | 97.263% |
 | Maximum observed finite ULP distance | 1 |
 | GHDL–XSim output equivalence | 100% |
+| Failing vectors | 1,614 |
+| Passing automated software tests | 167 |
+| Persistent artifacts per completed experiment | 6 |
 
 ## Current Limitations
 
@@ -138,6 +189,22 @@ For command-line usage:
 The initial EXP hardware implementation and automated verification
 workflow have been established.
 
+The verification infrastructure currently supports:
+
+- Mixed-language compilation, elaboration and simulation.
+- Exhaustive binary16 input coverage across eight lanes.
+- Independent numerical reference analysis.
+- Bit-exact GHDL-XSim output equivalence.
+- Strict and regression verification policies.
+- Configurable terminal verbosity and failure presentation.
+- Consolidated diagnostic logging.
+- Sequential experiment identification.
+- Persistent experiment metadata and reproducible verification datasets.
+- Automated software unit and integration testing.
+
+The current hardware implementation reproduces the established baseline
+but does not achieve correct rounding for every FP16 input.
+
 Further development will focus on numerical accuracy improvements,
-reusable verification infrastructure, hardware implementation
-evaluation and integration into FP16 Softmax.
+hardware synthesis and implementation evaluation, additional arithmetic
+units and integration into FP16 Softmax.

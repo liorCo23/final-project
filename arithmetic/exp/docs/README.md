@@ -29,8 +29,13 @@ Architectural diagrams represent the hardware or software design
 at the corresponding development stage. Historical diagrams may
 not reflect subsequent implementation changes.
 
-Operator-independent diagrams may be migrated to the shared
-arithmetic documentation when common infrastructure is established.
+Operator-independent infrastructure diagrams are maintained in the
+[shared arithmetic documentation](../../common/docs/diagrams/).
+
+EXP-specific diagrams remain within this directory.
+
+Historical diagrams are preserved as documentation of previous
+implementation stages.
 
 ## Related Documentation
 
